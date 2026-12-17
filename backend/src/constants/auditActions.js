@@ -164,6 +164,11 @@ const AUDIT_ACTIONS = Object.freeze({
   // An app outside, signed in as a subscriber, asking for seat plans.
   SUBSCRIPTION_SEAT_PLANS: "subscription.seat_plans",
 
+  // App usage: an upload turned away — with the reason the app is never given —
+  // and an account picked to be recorded, or no longer.
+  USAGE_REFUSED: "usage.refused",
+  USAGE_RECORDING: "usage.recording",
+
   // Seat plans: templates, and what saving one that clashes with another can do.
   PLAN_TEMPLATE: "plan.template",
   PLAN_RESTORE: "plan.restore",

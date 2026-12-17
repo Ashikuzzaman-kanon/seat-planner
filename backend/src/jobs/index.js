@@ -154,6 +154,13 @@ register("jobs.prune", {
   handler: async () => durable.prune(),
 });
 
+register("usage.prune", {
+  describe: "Deletes app usage events and uploads older than the days kept, and booking runs past theirs; each day's counts stay",
+  everyMinutes: 24 * 60,
+  runOnBoot: true,
+  handler: async () => require("../services/usageService").prune(),
+});
+
 register("allocation.public_prune", {
   describe: "Folds visits to the public Seat Allocation page older than the days kept into each day's totals, and deletes them",
   everyMinutes: 24 * 60,

@@ -9,6 +9,8 @@ const { loginRules } = require("../validators/authValidators");
 const { SUBSCRIPTION_STATUS } = require("../models/UserSubscription");
 const { MAX_DAYS, isCalendarDate } = require("../utils/subscriptionPeriod");
 const { bearerOf } = require("../services/appTokenService");
+const upload = require("../middleware/usageUpload");
+const { MODES } = require("../services/usageService");
 
 /**
  * Subscriptions.
@@ -25,7 +27,9 @@ const { bearerOf } = require("../services/appTokenService");
  *
  * And one with no session at all: POST /check takes an email and password,
  * the device the call came from and the version of the app making it, and
- * says which subscriptions that account holds on it.
+ * says which subscriptions that account holds on it. The app then signs in
+ * with the token the check gave it — for seat plans, and to send its usage
+ * (POST /usage), which `subscription:manage` decides is recorded for whom.
  */
 const router = express.Router();
 
@@ -63,6 +67,10 @@ router.post(
   validate,
   c.seatPlans
 );
+
+// What a subscriber's app did, in batches — signed in with the app's token alone.
+// It reads its own body: larger than the rest of the API's, and maybe zipped.
+router.post("/usage", upload.perAddress, upload.readBody, c.usageUpload);
 
 router.use(authenticate);
 
@@ -152,6 +160,31 @@ router.patch(
   c.updatePlatform
 );
 router.delete("/platforms/:id", manage, id, validate, c.removePlatform);
+
+/* ---------------- Whose app usage is recorded ---------------- */
+
+router.get("/usage/recording", manage, c.usageRecording);
+router.put(
+  "/usage/recording",
+  manage,
+  [body("mode").isIn(Object.values(MODES)).withMessage(`mode is ${Object.values(MODES).join(", ")}`)],
+  validate,
+  c.setUsageRecording
+);
+router.post(
+  "/usage/recording/accounts",
+  manage,
+  [body("userId").isInt({ min: 1 }).withMessage("userId is an account's id").toInt()],
+  validate,
+  c.addUsageAccount
+);
+router.delete(
+  "/usage/recording/accounts/:userId",
+  manage,
+  [param("userId").isInt({ min: 1 }).withMessage("Invalid account id").toInt()],
+  validate,
+  c.removeUsageAccount
+);
 
 /* ---------------- App versions, per subscription and platform ---------------- */
 

@@ -148,14 +148,40 @@ module.exports = {
         scheme: "bearer",
         description:
           "A subscriber's app's sign-in token, from an earlier POST /subscriptions/check with the password: " +
-          "`spa_…`. In place of the email and password, on the check and on seat plans.",
+          "`spa_…`. In place of the email and password, on the check and on seat plans; the only sign-in for " +
+          "sending app usage.",
       },
     },
 
     schemas: {
+      UsageBlock: obj({
+        enabled: bool("Record and send. false: record nothing, and delete what is still waiting on the device"),
+        flushSeconds: int("Longest an event waits on the device before an upload is tried (usage.flush_seconds)"),
+        maxBatch: int("Most events in one upload (usage.max_batch)"),
+        maxBytes: int("Most bytes in one upload, unzipped (usage.max_bytes)"),
+        gzip: bool("Uploads may be sent zipped (usage.gzip)"),
+        scanRows: bool("Send every row of a scan, not only its totals (usage.scan_rows)"),
+      }),
+      UsageRecording: obj({
+        mode: { type: "string", enum: ["off", "chosen", "everyone"] },
+        graceDays: int("Days an app's usage is still taken after its subscription ends"),
+        accounts: arr(
+          obj({
+            id: int(),
+            name: str(),
+            email: str(),
+            addedAt: { type: "string", format: "date-time" },
+            addedBy: { ...obj({ id: int(), name: str(), email: str() }), nullable: true },
+          })
+        ),
+      }),
       Error: obj({
         message: str("Human-readable explanation"),
-        code: str("Set on some refusals: FEATURE_UNAVAILABLE when the feature is switched off for the caller"),
+        code: str(
+          "Set on some refusals: FEATURE_UNAVAILABLE when the feature is switched off for the caller; on an app's usage " +
+            "upload, the contract's codes (token-invalid, usage-disabled, device-mismatch, bad-envelope, " +
+            "schema-unsupported, too-large, rate-limited)"
+        ),
         details: {
           description:
             "Validation: the fields at fault. FEATURE_UNAVAILABLE: { features, note } — the features the call " +
@@ -3617,6 +3643,7 @@ module.exports = {
               ),
               token: str("Only when signed in with the password from a named device: the app's sign-in token"),
               tokenExpiresAt: { type: "string", format: "date-time", description: "When the token stops working" },
+              usage: ref("UsageBlock"),
             })
           ),
           400: response("Missing email or password, or a version that is not numbers and dots", ref("Error")),
@@ -3624,6 +3651,126 @@ module.exports = {
           403: response("Email not yet verified, or the account is restricted", ref("Error")),
           429: response("Paused after too many wrong passwords; see Retry-After", ref("Error")),
         },
+      },
+    },
+
+    "/subscriptions/usage": {
+      post: {
+        tags: ["Subscriptions"],
+        summary: "A batch of what a subscriber's app did — for the app, signed in with its token",
+        description:
+          "The app team's contract, schema 1 (JSON Schema: backend/src/data/usage/usage-events.schema.json). Signed in " +
+          "with the app's token from the check (`Authorization: Bearer`) and nothing else: the token says the account " +
+          "and the device, and the body's `deviceId` and `platform` must be the same. Answers from any origin. The " +
+          "body may be up to `usage.max_bytes` once unzipped (256 KB by default) and may come with " +
+          "`Content-Encoding: gzip`.\n\n" +
+          "Whether an account is recorded is the server's choice (setting `usage.recording`: nobody, the accounts " +
+          "picked, or every subscriber), and only while it has a subscription running or one that ended no more than " +
+          "`usage.grace_days` ago. The app learns it from `usage` in the check's answer and in this one; the " +
+          "subscriber does nothing.\n\n" +
+          "Each event is judged on its own and one bad event never fails the batch: it is listed in `rejected` as " +
+          "`invalid` (fails the contract), `too-old` (older than `usage.keep_days` once its time is put right by the " +
+          "device's clock) or `too-large` (over 64 KB). An event is stored once, by its `id`: sent again, it counts as a " +
+          "duplicate. A type this server does not know is stored as it came. `accepted + duplicates + rejected` is " +
+          "the number of events sent.\n\n" +
+          "Refusals carry the contract's `code`, and nothing of why: 401 `token-invalid` (none, ended, revoked, or a " +
+          "restricted account), 403 `usage-disabled` (not recorded — the app deletes its queue), 403 `device-mismatch`, " +
+          "400 `bad-envelope` (not JSON, not a batch, a field missing or wrong), 400 `schema-unsupported`, 413 " +
+          "`too-large`, 429 `rate-limited` with Retry-After (`usage.uploads_per_minute` from one device). Why one was " +
+          "turned away is recorded for staff: on the upload's row, and as `usage.refused` in the audit log.",
+        security: [{ appToken: [] }],
+        requestBody: body(
+          obj(
+            {
+              schema: { type: "integer", enum: [1] },
+              batch: str("The upload's id (UUID); a retry of the same batch reuses it"),
+              sentAt: int("The device's clock when sending, in ms"),
+              tz: int("The device's offset from UTC, in minutes (Bangladesh 360)"),
+              deviceId: str("The token's device"),
+              platform: str("The token's platform: windows or android"),
+              installId: str("The installation (UUID)"),
+              dropped: int("Events the app threw away since its last accepted upload"),
+              client: obj({ os: str(), model: str(), engine: str() }),
+              events: arr(
+                obj(
+                  {
+                    id: str("UUID: the event is stored once by it"),
+                    type: str("group.name, such as run.end"),
+                    at: int("The device's clock when it happened, in ms"),
+                    seq: int(),
+                    v: str("The app's version then"),
+                    build: { ...int(), nullable: true },
+                    line: str("main or allocation"),
+                    session: str(),
+                    win: int(),
+                    acct: { ...str("The railway login in that window: the last three digits of its mobile, \"…123\""), nullable: true },
+                    data: { type: "object", description: "Per type, as the contract says" },
+                  },
+                  ["id", "type", "at", "seq", "v", "line", "session", "win", "data"]
+                )
+              ),
+            },
+            ["schema", "batch", "sentAt", "tz", "deviceId", "platform", "installId", "events"]
+          )
+        ),
+        responses: {
+          200: response(
+            "What was kept",
+            obj({
+              accepted: int("Stored now"),
+              duplicates: int("Stored before"),
+              rejected: arr(obj({ id: { ...str(), nullable: true }, reason: { type: "string", enum: ["invalid", "too-old", "too-large"] } })),
+              usage: ref("UsageBlock"),
+            })
+          ),
+          400: response("bad-envelope or schema-unsupported", ref("Error")),
+          401: response("token-invalid", ref("Error")),
+          403: response("usage-disabled or device-mismatch", ref("Error")),
+          413: response("too-large: send fewer events at a time", ref("Error")),
+          429: response("rate-limited: see Retry-After", ref("Error")),
+        },
+      },
+    },
+
+    "/subscriptions/usage/recording": {
+      get: {
+        tags: ["Subscriptions"],
+        summary: "Whose app usage is recorded: the setting, and the accounts picked",
+        ...secured("subscription:manage"),
+        responses: { 200: response("The setting and the accounts", ref("UsageRecording")) },
+      },
+      put: {
+        tags: ["Subscriptions"],
+        summary: "Record app usage for nobody, the accounts picked, or every subscriber",
+        description: "The same value as the setting `usage.recording`; a change reaches each app at its next check or upload.",
+        ...secured("subscription:manage"),
+        requestBody: body(obj({ mode: { type: "string", enum: ["off", "chosen", "everyone"] } }, ["mode"])),
+        responses: { 200: response("The setting and the accounts", ref("UsageRecording")), 400: errors[400] },
+      },
+    },
+
+    "/subscriptions/usage/recording/accounts": {
+      post: {
+        tags: ["Subscriptions"],
+        summary: "Pick an account to have its app usage recorded",
+        description: "Counts only while `usage.recording` is `chosen`. Audited as `usage.recording`.",
+        ...secured("subscription:manage"),
+        requestBody: body(obj({ userId: int() }, ["userId"])),
+        responses: {
+          201: response("The setting and the accounts", ref("UsageRecording")),
+          404: errors[404],
+          409: response("Already picked", ref("Error")),
+        },
+      },
+    },
+
+    "/subscriptions/usage/recording/accounts/{userId}": {
+      delete: {
+        tags: ["Subscriptions"],
+        summary: "Stop recording a picked account's app usage",
+        ...secured("subscription:manage"),
+        parameters: [pathParam("userId", "The account")],
+        responses: { 200: response("The setting and the accounts", ref("UsageRecording")), 404: errors[404] },
       },
     },
 
