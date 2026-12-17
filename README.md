@@ -701,10 +701,10 @@ it does (opens, booking runs, scans, seat maps, errors, call counts) and send
 it here in batches, to be counted. The app team's contract is schema 1, kept
 as a JSON Schema in `backend/src/data/usage/usage-events.schema.json`.
 
-- **Whose usage is recorded is staff's choice alone**: *Settings → App usage →
-  Record app usage for* is Nobody (the default), Only the accounts picked
-  (`PUT /subscriptions/usage/recording` and `…/recording/accounts`, with
-  `subscription:manage`), or Every subscriber. Only accounts with a
+- **Whose usage is recorded is staff's choice alone**: *Subscriptions → Usage*
+  (or *Settings → App usage → Record app usage for*) is Nobody (the default),
+  Only the accounts picked (`PUT /subscriptions/usage/recording` and
+  `…/recording/accounts`, with `subscription:manage`), or Every subscriber. Only accounts with a
   subscription running, or one that ended in the last 7 days (*Keep taking an
   app's usage after its subscription ends*), are recorded.
 - **Subscribers do nothing.** The check's answer carries a `usage` block, and
@@ -733,6 +733,16 @@ as a JSON Schema in `backend/src/data/usage/usage-events.schema.json`.
 - Each event is kept 30 days (*Keep each app event for*), each booking run two
   years, and each day's counts for good. The daily `usage.prune` job deletes
   what is past its time. Answers from any origin, like the check.
+- **The Usage tab** (*Subscriptions → Usage*, `subscription:usage`; the admin
+  role holds it) shows what arrived, for a span of Dhaka days, narrowed to an
+  account (by name), a device, a platform, a subscription or an app version:
+  devices and accounts, app opens, booking runs and how many reached the OTP
+  step, tickets bought, the middle run's BOOK NOW timings, railway searches
+  and 429s; a bar a day; how runs ended, versions, errors, seat plans and maps,
+  scans, sign-ins and locks; each device with its counts, lost events and
+  refused uploads; booking runs one by one, each openable step by step; the
+  uploads turned away and why; and how much room the tables take. Whoever
+  manages subscriptions also chooses there whose apps record.
 
 ## Tests
 

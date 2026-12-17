@@ -68,6 +68,17 @@ const obj = (properties, required = []) => ({
 });
 
 const str = (description) => ({ type: "string", ...(description ? { description } : {}) });
+
+/** The span and narrowing every Usage tab read takes. */
+const USAGE_SCOPE = [
+  queryParam("from", "First day, YYYY-MM-DD (Dhaka); 30 days before `to` by default"),
+  queryParam("to", "Last day, YYYY-MM-DD; today by default"),
+  queryParam("platform", "windows, android…"),
+  queryParam("version", "The app's version, such as 1.8.5"),
+  queryParam("userId", "One account", "integer"),
+  queryParam("deviceId", "One device"),
+  queryParam("subscriptionId", "Accounts that have held this subscription", "integer"),
+];
 const int = (description) => ({ type: "integer", ...(description ? { description } : {}) });
 const bool = (description) => ({ type: "boolean", ...(description ? { description } : {}) });
 const arr = (items) => ({ type: "array", items });
@@ -3761,6 +3772,89 @@ module.exports = {
           404: errors[404],
           409: response("Already picked", ref("Error")),
         },
+      },
+    },
+
+    "/subscriptions/usage/recording/candidates": {
+      get: {
+        tags: ["Subscriptions"],
+        summary: "Accounts that have held a subscription, by name or email",
+        description: "To pick whom to record (`subscription:manage`), or to narrow the Usage tab to one account (`subscription:usage`) — either permission will do.",
+        ...secured("subscription:manage", "subscription:usage"),
+        parameters: [queryParam("search", "Part of a name or email")],
+        responses: {
+          200: response("At most 20", obj({ accounts: arr(obj({ id: int(), name: str(), email: str(), picked: bool() })) })),
+        },
+      },
+    },
+
+    "/subscriptions/usage/overview": {
+      get: {
+        tags: ["Subscriptions"],
+        summary: "The Usage tab's figures for a span of days",
+        description:
+          "Counts by day (Dhaka), from each day's totals — kept for good — and booking runs, kept two years. Without " +
+          "`from` and `to`, the last 30 days; at most 400. Narrow by `platform`, `version`, `userId`, `deviceId` or " +
+          "`subscriptionId` (accounts that have held it). Includes uploads turned away, with the reason, and how much " +
+          "space the usage tables take as MySQL last measured it, and whom the apps record now (`recording`).",
+        ...secured("subscription:usage"),
+        parameters: USAGE_SCOPE,
+        responses: { 200: response("Totals, runs, a point a day, versions, errors, seat plans and maps, uploads, storage", { type: "object" }) },
+      },
+    },
+
+    "/subscriptions/usage/devices": {
+      get: {
+        tags: ["Subscriptions"],
+        summary: "Each device that sent anything in the span, with its account",
+        description:
+          "Events, opens, runs and how many reached the OTP step, errors, the app version and clock gap of its last " +
+          "upload, events it lost, uploads turned away, and the note staff keep on the device.",
+        ...secured("subscription:usage"),
+        parameters: USAGE_SCOPE,
+        responses: { 200: response("The devices", { type: "object" }) },
+      },
+    },
+
+    "/subscriptions/usage/runs": {
+      get: {
+        tags: ["Subscriptions"],
+        summary: "Booking runs made in the apps, newest first",
+        ...secured("subscription:usage"),
+        parameters: [
+          ...USAGE_SCOPE,
+          queryParam("outcome", "otp, held, failed, stopped or abandoned"),
+          queryParam("page", "From 1", "integer"),
+          queryParam("limit", "1 to 100; 25 by default", "integer"),
+        ],
+        responses: { 200: response("A page of runs", { type: "object" }) },
+      },
+    },
+
+    "/subscriptions/usage/runs/{id}": {
+      get: {
+        tags: ["Subscriptions"],
+        summary: "One booking run, with what the app sent about it step by step",
+        description: "Its events are there only while they are kept (setting `usage.keep_days`); the run itself is kept two years.",
+        ...secured("subscription:usage"),
+        parameters: [pathParam("id", "The run's row")],
+        responses: { 200: response("The run and its events", { type: "object" }), 404: errors[404] },
+      },
+    },
+
+    "/subscriptions/usage/events": {
+      get: {
+        tags: ["Subscriptions"],
+        summary: "One account's app events, newest first",
+        description: "Only while they are kept (setting `usage.keep_days`). `userId` is required; `type` narrows to one kind.",
+        ...secured("subscription:usage"),
+        parameters: [
+          ...USAGE_SCOPE,
+          queryParam("type", "One kind of event, such as run.end"),
+          queryParam("page", "From 1", "integer"),
+          queryParam("limit", "1 to 200; 50 by default", "integer"),
+        ],
+        responses: { 200: response("A page of events, and how many of each kind", { type: "object" }), 400: errors[400] },
       },
     },
 

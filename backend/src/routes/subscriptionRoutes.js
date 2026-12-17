@@ -3,7 +3,7 @@ const { body, param, query } = require("express-validator");
 const c = require("../controllers/subscriptionController");
 const authenticate = require("../middleware/auth");
 const validate = require("../middleware/validate");
-const { requirePermission } = require("../middleware/authorize");
+const { requirePermission, requireAnyPermission } = require("../middleware/authorize");
 const { PERMISSIONS } = require("../constants/permissions");
 const { loginRules } = require("../validators/authValidators");
 const { SUBSCRIPTION_STATUS } = require("../models/UserSubscription");
@@ -23,7 +23,8 @@ const { MODES } = require("../services/usageService");
  *   - `subscription:approve` works the requests and the subscriber list, sets
  *     how many devices each subscription allows, and looks after devices;
  *   - `subscription:versions` decides, for each subscription, which versions
- *     of the apps it accepts.
+ *     of the apps it accepts;
+ *   - `subscription:usage` sees how subscribers' apps are used (the Usage tab).
  *
  * And one with no session at all: POST /check takes an email and password,
  * the device the call came from and the version of the app making it, and
@@ -184,6 +185,47 @@ router.delete(
   [param("userId").isInt({ min: 1 }).withMessage("Invalid account id").toInt()],
   validate,
   c.removeUsageAccount
+);
+// Accounts that have held a subscription: to pick whom to record, or to narrow the Usage tab to one.
+router.get(
+  "/usage/recording/candidates",
+  requireAnyPermission(PERMISSIONS.SUBSCRIPTION_MANAGE, PERMISSIONS.SUBSCRIPTION_USAGE),
+  [query("search").optional().isString().isLength({ max: 100 })],
+  validate,
+  c.usageCandidates
+);
+
+/* ---------------- The Usage tab: how subscribers' apps are used ---------------- */
+
+const seeUsage = requirePermission(PERMISSIONS.SUBSCRIPTION_USAGE);
+const day = (field) => query(field).optional().matches(/^\d{4}-\d{2}-\d{2}$/).withMessage(`${field} is a day, as YYYY-MM-DD`);
+const usageScope = [
+  day("from"),
+  day("to"),
+  query("userId").optional().isInt({ min: 1 }).withMessage("userId is an account's id"),
+  query("subscriptionId").optional().isInt({ min: 1 }).withMessage("subscriptionId is a subscription's id"),
+  query("platform").optional().isString().isLength({ max: 40 }),
+  query("deviceId").optional().isString().isLength({ max: 128 }),
+  query("version").optional().isString().isLength({ max: 20 }),
+];
+const usagePage = [query("page").optional().isInt({ min: 1 }), query("limit").optional().isInt({ min: 1, max: 200 })];
+
+router.get("/usage/overview", seeUsage, usageScope, validate, c.usageOverview);
+router.get("/usage/devices", seeUsage, usageScope, validate, c.usageDevices);
+router.get(
+  "/usage/runs",
+  seeUsage,
+  [...usageScope, ...usagePage, query("outcome").optional().isIn(["otp", "held", "failed", "stopped", "abandoned"])],
+  validate,
+  c.usageRuns
+);
+router.get("/usage/runs/:id", seeUsage, id, validate, c.usageRun);
+router.get(
+  "/usage/events",
+  seeUsage,
+  [...usageScope, ...usagePage, query("userId").exists().withMessage("Name the account: userId"), query("type").optional().isString().isLength({ max: 40 })],
+  validate,
+  c.usageEvents
 );
 
 /* ---------------- App versions, per subscription and platform ---------------- */

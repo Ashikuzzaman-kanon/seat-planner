@@ -84,6 +84,8 @@ const DEMO_ROLES = [
       P.JOB_VIEW,
       // Who looks at the seat allocation, and for what.
       P.ALLOCATION_REQUESTS,
+      // How subscribers' apps are used (the Usage tab).
+      P.SUBSCRIPTION_USAGE,
     ],
   },
   {

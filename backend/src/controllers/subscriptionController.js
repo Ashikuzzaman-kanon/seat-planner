@@ -8,6 +8,7 @@ const feed = require("../services/seatPlanFeedService");
 const appTokens = require("../services/appTokenService");
 const notices = require("../services/appNoticeService");
 const usage = require("../services/usageService");
+const usageReport = require("../services/usageReportService");
 const audit = require("../services/auditService");
 const { AUDIT_ACTIONS } = require("../constants/auditActions");
 
@@ -131,6 +132,32 @@ const addUsageAccount = asyncHandler(async (req, res) => {
 
 const removeUsageAccount = asyncHandler(async (req, res) => {
   res.json(await usage.removeAccount(req.params.userId));
+});
+
+const usageCandidates = asyncHandler(async (req, res) => {
+  res.json(await usageReport.candidates(req.query.search));
+});
+
+/* ---------------- The Usage tab ---------------- */
+
+const usageOverview = asyncHandler(async (req, res) => {
+  res.json(await usageReport.overview(req.query));
+});
+
+const usageDevices = asyncHandler(async (req, res) => {
+  res.json(await usageReport.devices(req.query));
+});
+
+const usageRuns = asyncHandler(async (req, res) => {
+  res.json(await usageReport.runs(req.query));
+});
+
+const usageRun = asyncHandler(async (req, res) => {
+  res.json(await usageReport.run(req.params.id));
+});
+
+const usageEvents = asyncHandler(async (req, res) => {
+  res.json(await usageReport.events(req.query));
 });
 
 // Whoever sets version rules picks from every subscription too, closed ones included.
@@ -268,6 +295,12 @@ module.exports = {
   setUsageRecording,
   addUsageAccount,
   removeUsageAccount,
+  usageCandidates,
+  usageOverview,
+  usageDevices,
+  usageRuns,
+  usageRun,
+  usageEvents,
   list,
   mine,
   create,
