@@ -17,6 +17,7 @@ const { AUDIT_ACTIONS } = require("../constants/auditActions");
 const settings = require("./settingService");
 const appTokens = require("./appTokenService");
 const audit = require("./auditService");
+const signIns = require("./usageLoginService");
 
 /**
  * App usage: what a subscriber's app does, recorded on the device and sent
@@ -376,7 +377,7 @@ async function removeAccount(userId) {
 const PRUNE_CHUNK = 5000;
 
 /**
- * Delete events and uploads older than `usage.keep_days`, and booking runs
+ * Delete events, uploads and sign-in attempts older than `usage.keep_days`, and booking runs
  * not touched for `usage.keep_run_days`. Each day's counts stay. Events go in
  * chunks, so the table is never locked for long.
  */
@@ -389,10 +390,11 @@ async function prune(now = new Date()) {
     if (gone < PRUNE_CHUNK) break;
   }
   const uploads = await UsageUpload.destroy({ where: { receivedAt: { [Op.lt]: before } } });
+  const logins = await signIns.prune(before);
   const runs = await UsageRun.destroy({
     where: { updatedAt: { [Op.lt]: new Date(now.getTime() - settings.get("usage.keep_run_days") * DAY_MS) } },
   });
-  return { events, uploads, runs };
+  return { events, uploads, logins, runs };
 }
 
 module.exports = {

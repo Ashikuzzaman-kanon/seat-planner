@@ -2,7 +2,8 @@
 // record, a subscriber's app sends what it did (as the app would, through the
 // API), and the tab shows it — the figures, the chart, how runs ended, the
 // device, its booking runs step by step and its events; narrowed to the one
-// device. The admin role sees the figures without the choice of whom to
+// device. Sign-ins from the tool too — let in, a wrong password, an email with
+// no account — counted whatever the recording setting. The admin role sees the figures without the choice of whom to
 // record; a passenger sees no tab. At laptop and phone widths.
 //
 //   node usage-ui.js
@@ -26,6 +27,7 @@ const PASSWORD = "UnitTest123!";
 const STAMP = Date.now().toString(36);
 const NAME = `E2E Usage ${STAMP}`;
 const DEVICE = `e2e-usage-${STAMP}`;
+const NOBODY = `nobody-e2e-${STAMP}@example.com`;
 
 let pass = 0, fail = 0;
 const check = (label, ok, detail = "") => {
@@ -133,7 +135,11 @@ const event = (type, data, ago) => ({
   const made = (await api("POST", "/subscriptions", { token: st, body: { name: NAME } })).body.subscription;
   const asked = (await api("POST", `/subscriptions/${made.id}/requests`, { token: subscriber.accessToken, body: { devices: { windows: 1 } } })).body.subscription;
   await api("POST", `/subscriptions/members/${asked.id}/approve`, { token: st, body: { days: 7 } });
-  const checked = await api("POST", "/subscriptions/check", { body: { email: PASSENGER, password: PASSWORD, deviceId: DEVICE, platform: "windows", version: "1.8.5" } });
+  // The tool signs in: once with a wrong password, once from an email with no account, then rightly.
+  const signIn = (fields) => api("POST", "/subscriptions/check", { body: { email: PASSENGER, password: PASSWORD, deviceId: DEVICE, platform: "windows", version: "1.8.5", ...fields } });
+  check("a wrong password is refused", (await signIn({ password: "Not-the-password-1" })).status === 401);
+  check("so is an email with no account", (await signIn({ email: NOBODY })).status === 401);
+  const checked = await signIn({});
   const appToken = checked.body?.token;
   check("the passenger's app is signed in", Boolean(appToken), JSON.stringify(checked.body).slice(0, 200));
   await api("PUT", "/subscriptions/usage/recording", { token: st, body: { mode: "off" } });
@@ -195,6 +201,11 @@ const event = (type, data, ago) => ({
     await page.evaluate(() => [...document.querySelectorAll(".au-refresh")].forEach((b) => b.click()));
     const row = await waitFor(page, (d) => [...document.querySelectorAll(".au-table tbody tr")].some((r) => r.innerText.includes(d)), DEVICE);
     check("the device is listed", Boolean(row));
+    check("an email with no account shows as typed, among the failed sign-ins", await waitFor(page, (email) => {
+      const failed = [...document.querySelectorAll(".au-table")].find((s) => s.querySelector(".au-title")?.innerText.startsWith("Sign-ins from the tool"));
+      const tr = [...(failed?.querySelectorAll("tbody tr") || [])].find((r) => r.innerText.includes(email));
+      return Boolean(tr) && tr.innerText.includes("typed — no account") && tr.innerText.includes("No account with that email");
+    }, NOBODY));
     await page.evaluate((d) => {
       const tr = [...document.querySelectorAll(".au-table tbody tr")].find((r) => r.innerText.includes(d));
       tr.querySelector('button[aria-label="Only this device"]').click();
@@ -209,8 +220,27 @@ const event = (type, data, ago) => ({
     check("searches from the tally", (await figure(page, "Railway searches")).startsWith("RAILWAY SEARCHES\n9") || (await figure(page, "Railway searches")).includes("\n9\n"), await figure(page, "Railway searches"));
     check("the 429 stands out", await page.evaluate(() => [...document.querySelectorAll(".au-figure.is-warn")].some((f) => f.innerText.includes("429"))));
     check("a bar a day for 30 days", (await page.evaluate(() => document.querySelectorAll(".au-chart .tb-bar").length)) === 30);
+    check("one sign-in let in, of two from the device", (await figure(page, "Sign-ins")).includes("\n1\n") && (await figure(page, "Sign-ins")).includes("of 2 attempts"), await figure(page, "Sign-ins"));
+    check("the failed one stands out", (await figure(page, "Failed sign-ins")).includes("50% of attempts") &&
+      (await page.evaluate(() => [...document.querySelectorAll(".au-figure.is-warn")].some((f) => f.innerText.toUpperCase().startsWith("FAILED SIGN-INS")))), await figure(page, "Failed sign-ins"));
+    check("the failed sign-in, with why and how", await page.evaluate(() => {
+      const failed = [...document.querySelectorAll(".au-table")].find((s) => s.querySelector(".au-title")?.innerText.startsWith("Sign-ins from the tool"));
+      const rows = [...(failed?.querySelectorAll("tbody tr:not(.p-datatable-emptymessage)") || [])];
+      return rows.length === 1 && rows[0].innerText.includes("Wrong password") && rows[0].innerText.includes("by password") && rows[0].innerText.includes("v1.8.5");
+    }));
+    check("the device's sign-ins in its row", await page.evaluate((d) => {
+      const tr = [...document.querySelectorAll(".au-table tbody tr")].find((r) => r.innerText.includes(d));
+      return Boolean(tr) && tr.innerText.includes("1 failed") && tr.innerText.includes("last ");
+    }, DEVICE));
+    await clickText(page, ".au-chart .p-button", "Failed sign-ins");
+    check("the bars can count failed sign-ins", await waitFor(page, () => document.querySelector(".au-chart .p-highlight")?.innerText.trim() === "Failed sign-ins"));
+    await clickText(page, ".au-chart .p-button", "Booking runs");
     const cards = await page.evaluate(() => [...document.querySelectorAll(".au-shares-card h3")].map((h) => h.innerText));
     check("how runs ended, versions and errors are broken down", ["How booking runs ended", "App versions", "Errors the apps met"].every((t) => cards.some((c) => c.startsWith(t))), cards.join(" | "));
+    check("and how sign-ins went, by way in", await page.evaluate(() => {
+      const rows = [...document.querySelectorAll(".au-logins .au-shares li")].map((li) => li.innerText.replace(/\s+/g, " "));
+      return rows.length === 2 && rows.some((r) => r.includes("Let in by password")) && rows.some((r) => r.includes("Wrong password by password"));
+    }));
     check("the error in words", await page.evaluate(() => document.querySelector(".au-grid")?.innerText.includes("Railway API: slowed down (429)")));
     check("uploads: the one turned away while off is counted", await page.evaluate(() => document.querySelector(".au-answers")?.innerText.includes("Account not recorded")));
     check("the room it takes", await page.evaluate(() => /The usage tables take/.test(document.querySelector(".au-storage")?.innerText || "")));

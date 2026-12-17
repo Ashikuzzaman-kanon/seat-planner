@@ -63,6 +63,8 @@ const UsageRun = require("./UsageRun");
 const UsageDay = require("./UsageDay");
 const UsageUpload = require("./UsageUpload");
 const UsageAccount = require("./UsageAccount");
+const UsageLogin = require("./UsageLogin");
+const UsageLoginDay = require("./UsageLoginDay");
 const demoCapture = require("../utils/demoCapture");
 
 const models = {
@@ -130,6 +132,8 @@ const models = {
   UsageDay,
   UsageUpload,
   UsageAccount,
+  UsageLogin,
+  UsageLoginDay,
 };
 
 // Wire up associations for any model that declares them.
