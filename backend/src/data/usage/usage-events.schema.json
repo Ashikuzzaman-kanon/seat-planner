@@ -37,7 +37,7 @@
     "trainNo": { "type": ["string", "null"], "pattern": "^\\d{1,5}$" },
     "classCode": { "type": ["string", "null"], "pattern": "^[A-Z_]{2,20}$" },
     "seatCode": { "type": "string", "pattern": "^[A-Z0-9_]{1,8}-[0-9A-Z]{1,4}$" },
-    "phase": { "enum": ["armed", "load", "search", "results", "retry", "book", "read", "seats", "hold", "continue", "idle"] },
+    "phase": { "enum": ["armed", "search", "results", "retry", "hold", "book", "seats", "continue", "idle"] },
 
     "journey": {
       "type": "object",

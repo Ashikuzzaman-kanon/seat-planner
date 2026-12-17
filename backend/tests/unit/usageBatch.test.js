@@ -112,6 +112,16 @@ test("an event that fails the contract is invalid", () => {
   assert.equal(judge(null, KEEP).reason, REJECT.INVALID);
 });
 
+test("a run's phases are the contract's: loading and reading belong to the grid's seat-map reader", () => {
+  const ended = (phase, timeline) =>
+    event("run.end", { run: "m4k2x9ab3c", outcome: "stopped", reason: "user", phase, journey, ...(timeline ? { timeline } : {}) });
+  assert.ok(judge(ended("hold", [["armed", 0], ["search", 120040], ["hold", 121360]]), KEEP).row);
+  for (const phase of ["load", "read"]) {
+    assert.equal(judge(ended(phase), KEEP).reason, REJECT.INVALID, phase);
+    assert.equal(judge(ended("seats", [["armed", 0], [phase, 118000]]), KEEP).reason, REJECT.INVALID, `${phase} in the timeline`);
+  }
+});
+
 test("a type the contract does not know yet is kept as it is", () => {
   const e = event("plan.share", { to: "friend", journey });
   const { row, detail } = judge(e, KEEP);
