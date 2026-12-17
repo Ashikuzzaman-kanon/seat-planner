@@ -739,10 +739,22 @@ as a JSON Schema in `backend/src/data/usage/usage-events.schema.json`.
   devices and accounts, app opens, booking runs and how many reached the OTP
   step, tickets bought, the middle run's BOOK NOW timings, railway searches
   and 429s; a bar a day; how runs ended, versions, errors, seat plans and maps,
-  scans, sign-ins and locks; each device with its counts, lost events and
+  scans and locks; each device with its counts, lost events and
   refused uploads; booking runs one by one, each openable step by step; the
   uploads turned away and why; and how much room the tables take. Whoever
   manages subscriptions also chooses there whose apps record.
+- **Sign-ins from the tool** are counted by the server, not sent by the app:
+  every call to `POST /subscriptions/check`, whoever made it and whatever the
+  recording setting, with nothing asked of the app and its answer unchanged.
+  Passed is *let in* alone; failed is *signed in but not let in* (with the
+  device's reason — no place, blocked, the app version, no subscription…),
+  a wrong password, an email with no account, paused after wrong passwords,
+  restricted, email not verified, a saved sign-in that no longer works, or a
+  version that is not one — each by password or by the app's saved sign-in.
+  The Usage tab shows sign-ins and failed sign-ins as figures and as bars a
+  day, how they went, each device's sign-ins, and the latest failed with the
+  account — or, for an email with no account, the email as typed (staff only).
+  Each attempt is kept as long as an event; each day's counts for good.
 
 ## Tests
 

@@ -105,11 +105,13 @@ const event = (type, data, ago = 120_000) => ({
   check("errors by source and code", o.errors[0]?.detail === "railway-api:throttle" && o.errors[0].events === 1);
   check("seat plans opened, and from where", o.planOpens[0]?.detail === "own:ok");
   check("seat maps read", o.seatmapReads[0]?.detail === "answer:ok");
-  check("scans, locks and sign-ins", o.scans[0]?.detail === "done" && o.locks[0]?.detail === "idle" && o.signIns[0]?.detail === "ok");
+  check("scans and locks", o.scans[0]?.detail === "done" && o.locks[0]?.detail === "idle");
+  const mine = (await call("GET", `/subscriptions/usage/overview?userId=${user.id}`, { token: st })).body;
+  check("the app's sign-in through the check is counted too", mine.logins.passed >= 1 && mine.days.points.some((p) => p.logins >= 1), JSON.stringify(mine.logins).slice(0, 200));
   check("uploads, turned away and lost events", o.uploads.total === 2 && o.uploads.refused === 1 && o.uploads.dropped === 2, JSON.stringify(o.uploads));
   const last = o.uploads.recentRefusals[0];
   check("the latest refusal, with who and the reason", last?.code === "device-mismatch" && last.reason === "device_mismatch" && last.user?.email === USER, JSON.stringify(last));
-  check("how much room it takes", o.storage.tables.map((t) => t.name).join() === "usage_accounts,usage_days,usage_events,usage_runs,usage_uploads" &&
+  check("how much room it takes", o.storage.tables.map((t) => t.name).sort().join() === "usage_accounts,usage_days,usage_events,usage_login_days,usage_logins,usage_runs,usage_uploads" &&
     o.storage.databaseBytes > 0, JSON.stringify(o.storage).slice(0, 300));
 
   console.log("\n== narrowing ==");

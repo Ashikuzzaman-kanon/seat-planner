@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import { REFUSAL_WORDS } from "@/lib/subscriptions";
 
 /**
  * App usage: what subscribers' apps send about what they do, and whose apps
@@ -158,7 +159,30 @@ const LOCK_REASONS = {
   refused: "Turned away by the check",
   "token-expired": "Sign-in ran out",
 };
-const SIGN_INS = { ok: "Signed in", refused: "Turned away" };
+/**
+ * How a sign-in from the tool went — every call to the check, counted by the
+ * server whatever the recording setting. Only "ok" passed.
+ */
+export const LOGIN_OUTCOMES = {
+  ok: { label: "Let in", severity: "success", icon: "pi pi-check-circle" },
+  not_let_in: { label: "Signed in, not let in", severity: "warning", icon: "pi pi-ban" },
+  wrong_password: { label: "Wrong password", severity: "danger", icon: "pi pi-key" },
+  no_account: { label: "No account with that email", severity: "danger", icon: "pi pi-user-minus" },
+  paused: { label: "Paused after wrong passwords", severity: "danger", icon: "pi pi-hourglass" },
+  restricted: { label: "Account restricted", severity: "danger", icon: "pi pi-lock" },
+  unverified: { label: "Email not verified", severity: "warning", icon: "pi pi-envelope" },
+  token_invalid: { label: "Saved sign-in no longer works", severity: "warning", icon: "pi pi-history" },
+  bad_version: { label: "Sent a version that is not one", severity: "danger", icon: "pi pi-exclamation-triangle" },
+};
+export const loginOutcomeOf = (outcome) => LOGIN_OUTCOMES[outcome] || { label: outcome || "—", severity: "info", icon: "pi pi-circle" };
+
+/** Why a signed-in account was not let in on the device — as on the account's devices. */
+const NOT_LET_IN = { ...REFUSAL_WORDS, no_subscription: "No subscription running" };
+export const loginWhy = (outcome, detail) => (outcome === "not_let_in" && detail ? NOT_LET_IN[detail] || detail : null);
+
+/** How the app signed in: with the password, or the sign-in it saved. */
+export const VIA_WORDS = { password: "password", token: "saved sign-in" };
+export const viaWords = (via) => VIA_WORDS[via] || via || "—";
 
 const pair = (detail) => String(detail || "").split(/[:|]/);
 
@@ -179,7 +203,6 @@ export const DETAIL_WORDS = {
   },
   scans: (d) => SCAN_OUTCOMES[d] || d,
   locks: (d) => LOCK_REASONS[d] || d,
-  signIns: (d) => SIGN_INS[d] || d,
 };
 
 /** An upload's answer: stored, or why not. */

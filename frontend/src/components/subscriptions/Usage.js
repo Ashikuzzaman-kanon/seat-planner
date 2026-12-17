@@ -31,12 +31,15 @@ import {
   fetchUsageRuns,
   findUsageCandidates,
   journeyText,
+  loginOutcomeOf,
+  loginWhy,
   OUTCOMES,
   outcomeOf,
   REASONS,
   refusalReason,
   taka,
   uploadAnswer,
+  viaWords,
 } from "@/lib/usage";
 import "./usage.css";
 
@@ -51,7 +54,15 @@ const MEASURES = [
   { label: "Booking runs", value: "runs" },
   { label: "Devices", value: "devices" },
   { label: "Events", value: "events" },
+  { label: "Sign-ins", value: "logins" },
+  { label: "Failed sign-ins", value: "loginsFailed" },
 ];
+/** What a day's bar says under its count, for the measure shown. */
+const DAY_DETAIL = {
+  logins: (p) => `${count(p.loginsFailed)} failed · ${count(p.logins - p.loginsFailed)} let in`,
+  loginsFailed: (p) => `of ${counted(p.logins, "sign-in")}`,
+};
+const dayDetail = (p) => `${count(p.otp)} reached OTP · ${count(p.devices)} devices · ${count(p.events)} events`;
 const RUN_ENDINGS = [{ label: "Every ending", value: "" }, ...Object.entries(OUTCOMES).map(([value, o]) => ({ value, label: o.label }))];
 const TONE = { success: "ok", warning: "warn", danger: "bad", secondary: "muted", info: "info" };
 const TABLES = {
@@ -60,7 +71,11 @@ const TABLES = {
   usage_runs: () => "Booking runs — kept two years",
   usage_days: () => "Day totals — kept for good",
   usage_accounts: () => "Picked accounts",
+  usage_logins: (keep) => `Sign-in attempts — kept ${keep} days`,
+  usage_login_days: () => "Sign-ins a day — kept for good",
 };
+/** "17 Dec, 14:05" — a moment in a cell's second line. */
+const shortWhen = (at) => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const pct = (part, whole) => {
   if (!whole) return "—";
   const share = (part / whole) * 100;
@@ -80,11 +95,48 @@ function Figure({ label, value, small, title, tone }) {
 
 /**
  * Parts of a whole, largest first, each with a bar for its share. A row can be
- * a button (`onPick`) — choosing it narrows to it.
+ * a button (`onPick`) — choosing it narrows to it. `wide` for a list across a
+ * whole card, with room for longer names.
  *
- * rows:  [{ key, label, n, icon?, tone? }]
- * units: what is counted, one and many — ["run", "runs"]
+ * rows:  [{ key, label, n, icon?, tone?, note? }]
  */
+function ShareList({ rows, onPick, pickHint, wide }) {
+  const total = rows.reduce((sum, r) => sum + r.n, 0);
+  return (
+    <ul className={`au-shares${wide ? " au-shares--wide" : ""}`}>
+      {rows.map((r) => {
+        const share = total ? r.n / total : 0;
+        const name = (
+          <>
+            {r.icon && <i className={`${r.icon} au-tone--${r.tone || "muted"}`} aria-hidden="true" />}
+            <span>
+              {r.label}
+              {r.note && <span className="au-shares__note"> {r.note}</span>}
+            </span>
+          </>
+        );
+        return (
+          <li key={r.key}>
+            {onPick ? (
+              <button type="button" className="au-shares__name is-pickable" onClick={() => onPick(r)} title={pickHint}>
+                {name}
+              </button>
+            ) : (
+              <span className="au-shares__name">{name}</span>
+            )}
+            <span className="au-shares__bar" aria-hidden="true">
+              <span style={{ width: `${share * 100}%` }} />
+            </span>
+            <strong>{count(r.n)}</strong>
+            <small className="au-muted">{pct(r.n, total)}</small>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A card of parts of a whole. units: what is counted, one and many — ["run", "runs"]. */
 function Shares({ title, rows, units, onPick, pickHint }) {
   const total = rows.reduce((sum, r) => sum + r.n, 0);
   return (
@@ -96,33 +148,7 @@ function Shares({ title, rows, units, onPick, pickHint }) {
           · {counted(total, ...units)}
         </small>
       </h3>
-      <ul className="au-shares">
-        {rows.map((r) => {
-          const share = total ? r.n / total : 0;
-          const name = (
-            <>
-              {r.icon && <i className={`${r.icon} au-tone--${r.tone || "muted"}`} aria-hidden="true" />}
-              <span>{r.label}</span>
-            </>
-          );
-          return (
-            <li key={r.key}>
-              {onPick ? (
-                <button type="button" className="au-shares__name is-pickable" onClick={() => onPick(r)} title={pickHint}>
-                  {name}
-                </button>
-              ) : (
-                <span className="au-shares__name">{name}</span>
-              )}
-              <span className="au-shares__bar" aria-hidden="true">
-                <span style={{ width: `${share * 100}%` }} />
-              </span>
-              <strong>{count(r.n)}</strong>
-              <small className="au-muted">{pct(r.n, total)}</small>
-            </li>
-          );
-        })}
-      </ul>
+      <ShareList rows={rows} onPick={onPick} pickHint={pickHint} />
     </section>
   );
 }
@@ -265,7 +291,22 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
   const o = overview;
   const t = o?.totals;
   const r = o?.runs;
-  const nothing = o && !t.events && !o.uploads.total && !r.ended;
+  const l = o?.logins;
+  const attempts = l ? l.passed + l.failed : 0;
+  const nothing = o && !t.events && !o.uploads.total && !r.ended && !attempts;
+  // How sign-ins went: each outcome, with why for those not let in, by the way the app came in.
+  const loginRows = (l?.outcomes || []).map((x) => {
+    const meta = loginOutcomeOf(x.outcome);
+    const why = loginWhy(x.outcome, x.detail);
+    return {
+      key: `${x.outcome}:${x.detail || ""}:${x.via}`,
+      label: `${meta.label}${why ? ` — ${why}` : ""}`,
+      note: `by ${viaWords(x.via)}`,
+      n: x.attempts,
+      icon: meta.icon,
+      tone: TONE[meta.severity],
+    };
+  });
   const breakdowns = o
     ? [
         r.outcomes.length > 0 && (
@@ -295,7 +336,6 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
         o.planOpens.length > 0 && <Shares key="plans" title="Seat plans opened" units={["time", "times"]} rows={split(o.planOpens, "planOpens")} />,
         o.seatmapReads.length > 0 && <Shares key="maps" title="Seat maps read" units={["seat map", "seat maps"]} rows={split(o.seatmapReads, "seatmapReads")} />,
         o.scans.length > 0 && <Shares key="scans" title="How scans ended" units={["scan", "scans"]} rows={split(o.scans, "scans")} />,
-        o.signIns.length > 0 && <Shares key="signins" title="Sign-ins to the app" units={["sign-in", "sign-ins"]} rows={split(o.signIns, "signIns")} />,
         o.locks.length > 0 && <Shares key="locks" title="Why the app locked" units={["lock", "locks"]} rows={split(o.locks, "locks")} />,
       ].filter(Boolean)
     : [];
@@ -395,7 +435,7 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
 
       {!canManage && o?.recording === "off" && (
         <p className="au-note">
-          <i className="pi pi-info-circle" aria-hidden="true" /> No app records its usage now — what is here was sent before.
+          <i className="pi pi-info-circle" aria-hidden="true" /> No app records its usage now — what is here was sent before. Sign-ins from the tool are counted all the same.
         </p>
       )}
       {error && <p className="au-warn">{error}</p>}
@@ -421,7 +461,21 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
         <>
           <section className="au-figures" aria-label="In these days">
             <Figure label="Devices" value={t.devices} small={counted(t.accounts, "account")} />
+            <Figure
+              label="Sign-ins"
+              value={l.passed}
+              small={`let in · of ${counted(attempts, "attempt")}`}
+              title="Calls to the check that let the tool in, by password or saved sign-in"
+            />
+            <Figure
+              label="Failed sign-ins"
+              value={l.failed}
+              small={attempts ? `${pct(l.failed, attempts)} of attempts` : "none tried"}
+              title="Refused, or signed in with nothing valid on the device"
+              tone={l.failed ? "warn" : null}
+            />
             <Figure label="App opens" value={t.opens} small={`${counted(t.events, "event")} in all`} />
+            <Figure label="Railway searches" value={t.searches} small={`${counted(t.seatMaps, "seat map")} · ${counted(t.seatPlanCalls, "seat plan")} from us`} />
             <Figure
               label="Booking runs"
               value={r.ended}
@@ -440,7 +494,6 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
               small="the middle run"
               title="How long after booking opened the middle run pressed BOOK NOW"
             />
-            <Figure label="Railway searches" value={t.searches} small={`${counted(t.seatMaps, "seat map")} · ${counted(t.seatPlanCalls, "seat plan")} from us`} />
             <Figure
               label="Slowed down (429)"
               value={t.throttled}
@@ -464,7 +517,7 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
               series={o.days}
               valueKey={measure}
               measure={MEASURES.find((m) => m.value === measure).label}
-              detail={(p) => `${count(p.otp)} reached OTP · ${count(p.devices)} devices · ${count(p.events)} events`}
+              detail={DAY_DETAIL[measure] || dayDetail}
               onPick={pickDay}
             />
           </section>
@@ -473,9 +526,9 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
 
           <section className="card au-table">
             <h2 className="au-title">
-              Devices <small className="au-muted">· {count(devices?.length || 0)} that sent anything in these days</small>
+              Devices <small className="au-muted">· {count(devices?.length || 0)} that sent anything or signed in in these days</small>
             </h2>
-            <DataTable value={deviceRows} dataKey="key" size="small" emptyMessage="No device sent anything in these days.">
+            <DataTable value={deviceRows} dataKey="key" size="small" emptyMessage="No device sent anything or signed in in these days.">
               <Column
                 header="Account"
                 body={(d) => (
@@ -511,6 +564,20 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
                 }}
               />
               <Column header="Last upload" body={(d) => <When value={d.lastUploadAt} />} />
+              <Column
+                header="Sign-ins"
+                headerTooltip="Calls to the check from this device · those that failed · the last"
+                body={(d) => (
+                  <span className="au-person">
+                    <span>
+                      {count(d.logins)}
+                      {d.loginsFailed > 0 && <span className="au-tone--warn"> · {count(d.loginsFailed)} failed</span>}
+                    </span>
+                    {d.lastLoginAt && <small title={new Date(d.lastLoginAt).toLocaleString("en-GB")}>last {shortWhen(d.lastLoginAt)}</small>}
+                  </span>
+                )}
+                className="au-num"
+              />
               <Column header="Opens" body={(d) => count(d.opens)} className="au-num" />
               <Column
                 header="Runs"
@@ -619,6 +686,64 @@ export default function Usage({ canManage, canSee, subscriptions = [], platforms
             )}
           </section>
         </>
+      )}
+
+      {o && attempts > 0 && (
+        <section className="card au-table au-logins">
+          <h2 className="au-title">
+            Sign-ins from the tool{" "}
+            <small className="au-muted">
+              · {counted(attempts, "attempt")} · {count(l.passed)} let in · {count(l.failed)} failed
+            </small>
+          </h2>
+          <p className="au-muted au-logins__about">Every time the tool asks to sign in, whether or not its app records usage.</p>
+          <ShareList rows={loginRows} wide />
+          <h3 className="au-subtitle">The latest failed</h3>
+          <DataTable value={l.recentFailures} dataKey="id" size="small" emptyMessage="Every sign-in in these days let the tool in.">
+            <Column header="When" body={(f) => <When value={f.at} />} />
+            <Column
+              header="Account"
+              body={(f) =>
+                f.user ? (
+                  <span className="au-person">
+                    <PersonLink id={f.user.id} name={f.user.name || `Account ${f.user.id}`} />
+                    <small>{f.user.email}</small>
+                  </span>
+                ) : (
+                  <span className="au-person">
+                    <span className="au-mono">{f.email || "—"}</span>
+                    <small>{f.email ? "typed — no account" : "no account known"}</small>
+                  </span>
+                )
+              }
+            />
+            <Column
+              header="Device"
+              body={(f) => (
+                <span className="au-person">
+                  <span className="au-mono">{f.deviceId || "—"}</span>
+                  <small>{f.platform}</small>
+                </span>
+              )}
+            />
+            <Column header="Version" body={(f) => (f.version ? `v${f.version}` : "—")} />
+            <Column
+              header="Why"
+              body={(f) => {
+                const meta = loginOutcomeOf(f.outcome);
+                const why = loginWhy(f.outcome, f.detail);
+                return (
+                  <span className="au-person">
+                    <Tag value={meta.label} severity={meta.severity} icon={meta.icon} className="au-tag" />
+                    <small>
+                      {why ? `${why} · ` : ""}by {viaWords(f.via)}
+                    </small>
+                  </span>
+                );
+              }}
+            />
+          </DataTable>
+        </section>
       )}
 
       {o && o.uploads.total > 0 && (

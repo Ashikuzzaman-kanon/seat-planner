@@ -258,9 +258,10 @@
 
 /* ---- Figures ---- */
 
+/* Two rows of five: who signs in and uses the app, then how booking went. */
 .au-figures {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.75rem;
 }
 .au-figure {
@@ -327,6 +328,21 @@
   align-items: center;
   gap: 0.6rem;
   font-size: 0.88rem;
+}
+/* Across a whole card: a longer bar, and the numbers kept near their names. */
+.au-shares--wide {
+  max-width: 52rem;
+}
+.au-shares--wide li {
+  grid-template-columns: minmax(0, 1fr) minmax(4.5rem, 12rem) 3rem 2.5rem;
+}
+.au-shares__note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.au-logins__about {
+  margin: -0.35rem 0 0.75rem;
+  font-size: 0.85rem;
 }
 .au-shares li strong {
   color: var(--ink);
@@ -654,10 +670,12 @@
   font-size: 0.78rem;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .au-figures {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+@media (max-width: 900px) {
   .au-times {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

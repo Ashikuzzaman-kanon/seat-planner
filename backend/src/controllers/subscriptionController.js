@@ -9,6 +9,8 @@ const appTokens = require("../services/appTokenService");
 const notices = require("../services/appNoticeService");
 const usage = require("../services/usageService");
 const usageReport = require("../services/usageReportService");
+const logins = require("../services/usageLoginService");
+const { VIA } = require("../utils/usageLogins");
 const audit = require("../services/auditService");
 const { AUDIT_ACTIONS } = require("../constants/auditActions");
 
@@ -65,7 +67,13 @@ async function signedIn(req, { purpose, action }) {
       throw err;
     }
     const sent = { ...found.device, version: req.body.version, via: "token" };
-    sent.version = await versions.gate(sent, { email: found.user.email, action });
+    try {
+      sent.version = await versions.gate(sent, { email: found.user.email, action });
+    } catch (err) {
+      // The token said who and from where: the refusal is counted against them.
+      if (err.signIn) Object.assign(err.signIn, { userId: found.user.id, sent });
+      throw err;
+    }
     return { user: found.user, sent, viaToken: true };
   }
 
@@ -75,11 +83,25 @@ async function signedIn(req, { purpose, action }) {
   return { user, sent, viaToken: false };
 }
 
+/**
+ * Each call is also counted as a sign-in from the tool, let in or not and why
+ * (usageLoginService) — for the Usage tab, whatever the recording setting.
+ */
 const check = asyncHandler(async (req, res) => {
-  const { user, sent, viaToken } = await signedIn(req, { purpose: "subscription check", action: AUDIT_ACTIONS.SUBSCRIPTION_CHECK });
+  const via = appTokens.bearerOf(req) ? VIA.TOKEN : VIA.PASSWORD;
+  let signed;
+  try {
+    signed = await signedIn(req, { purpose: "subscription check", action: AUDIT_ACTIONS.SUBSCRIPTION_CHECK });
+  } catch (error) {
+    await logins.refused({ error, via, sent: error.signIn?.sent || req.body, email: req.body?.email });
+    throw error;
+  }
+  const { user, sent, viaToken } = signed;
+  const validity = await subscriptions.validityWithReason(user, sent);
+  await logins.answered({ user, via, sent, answer: validity.answer, reason: validity.reason });
   const answer = {
     user: { name: user.fullName, email: user.email },
-    subscriptions: await subscriptions.validityFor(user, sent),
+    subscriptions: validity.answer,
     // Whether the app records its usage, and how it sends it — the server's choice alone.
     usage: await usage.blockFor(user),
   };

@@ -3,6 +3,7 @@ const { sequelize, User, UsageEvent, UsageRun } = require("../models");
 const ApiError = require("../utils/ApiError");
 const { todayInDhaka, addDays } = require("../utils/dhakaTime");
 const settings = require("./settingService");
+const { OUTCOME: LOGIN } = require("../utils/usageLogins");
 
 /**
  * What the Usage tab shows (Subscriptions → Usage, `subscription:usage`): how
@@ -11,7 +12,9 @@ const settings = require("./settingService");
  *
  * Counts come from usage_days and booking runs from usage_runs, which outlive
  * the events; one device's events, and a run's step by step, come from
- * usage_events and so only go back `usage.keep_days`.
+ * usage_events and so only go back `usage.keep_days`. Sign-ins from the tool
+ * — every check call, whoever made it — come from usage_login_days, and the
+ * latest failed ones from usage_logins.
  */
 
 const DAY_MS = 86_400_000;
@@ -112,7 +115,7 @@ async function overview(query) {
   const scope = scopeOf(query);
   const where = `${DAYS}${narrowed(scope)}`;
 
-  const [[totals], byDetail, perDay, versions, runOutcomes, [bought], booked, uploads, recent] = await Promise.all([
+  const [[totals], byDetail, perDay, versions, runOutcomes, [bought], booked, uploads, recent, loginLines, loginDays, loginFailures] = await Promise.all([
     select(
       `SELECT COUNT(DISTINCT user_id) AS accounts, COUNT(DISTINCT ${DEVICE_KEY}) AS devices, SUM(events) AS events,
               SUM(CASE WHEN type = 'app.open' THEN events ELSE 0 END) AS opens,
@@ -125,7 +128,7 @@ async function overview(query) {
     ),
     select(
       `SELECT type, detail, SUM(events) AS events FROM usage_days
-        WHERE ${where} AND type IN ('run.end', 'scan.end', 'error', 'plan.open', 'seatmap.read', 'app.lock', 'app.signin')
+        WHERE ${where} AND type IN ('run.end', 'scan.end', 'error', 'plan.open', 'seatmap.read', 'app.lock')
         GROUP BY type, detail`,
       scope
     ),
@@ -159,19 +162,49 @@ async function overview(query) {
         ORDER BY id DESC LIMIT 20`,
       scope
     ),
+    select(
+      `SELECT outcome, via, detail, SUM(attempts) AS attempts FROM usage_login_days
+        WHERE ${where} GROUP BY outcome, via, detail`,
+      scope
+    ),
+    select(
+      `SELECT day, SUM(attempts) AS logins, SUM(CASE WHEN outcome <> 'ok' THEN attempts ELSE 0 END) AS failed
+         FROM usage_login_days WHERE ${where} GROUP BY day`,
+      scope
+    ),
+    select(
+      `SELECT id, at, user_id, email, via, platform, device_id, app_version, outcome, detail FROM usage_logins
+        WHERE at >= :start AND at < :end AND outcome <> 'ok'${narrowed(scope)}
+        ORDER BY id DESC LIMIT 20`,
+      scope
+    ),
   ]);
 
   const byDay = new Map(perDay.map((d) => [dayText(d.day), d]));
+  const loginsByDay = new Map(loginDays.map((d) => [dayText(d.day), d]));
   const points = [];
   for (let day = scope.from; day <= scope.to; day = addDays(day, 1)) {
     const d = byDay.get(day);
-    points.push({ at: day, events: n(d?.events), devices: n(d?.devices), runs: n(d?.runs), otp: n(d?.otp) });
+    const l = loginsByDay.get(day);
+    points.push({
+      at: day,
+      events: n(d?.events),
+      devices: n(d?.devices),
+      runs: n(d?.runs),
+      otp: n(d?.otp),
+      logins: n(l?.logins),
+      loginsFailed: n(l?.failed),
+    });
   }
 
   const outcomes = runOutcomes.map((r) => ({ outcome: r.outcome || "unknown", runs: n(r.runs) })).sort((a, b) => b.runs - a.runs);
   const ended = outcomes.reduce((sum, r) => sum + r.runs, 0);
   const sortedOf = (key) => booked.map((r) => r[key]).filter((v) => v !== null).map(Number).sort((a, b) => a - b);
-  const people = await namesOf(recent.map((r) => r.user_id));
+  const people = await namesOf([...recent.map((r) => r.user_id), ...loginFailures.map((r) => r.user_id)]);
+  const loginOutcomes = loginLines
+    .map((l) => ({ outcome: l.outcome, via: l.via, detail: l.detail || null, attempts: n(l.attempts) }))
+    .sort((a, b) => b.attempts - a.attempts);
+  const loginsPassed = loginOutcomes.filter((l) => l.outcome === LOGIN.OK).reduce((sum, l) => sum + l.attempts, 0);
 
   return {
     range: { from: scope.from, to: scope.to },
@@ -207,7 +240,23 @@ async function overview(query) {
     planOpens: splitOf(byDetail, "plan.open"),
     seatmapReads: splitOf(byDetail, "seatmap.read"),
     locks: splitOf(byDetail, "app.lock"),
-    signIns: splitOf(byDetail, "app.signin"),
+    logins: {
+      passed: loginsPassed,
+      failed: loginOutcomes.reduce((sum, l) => sum + l.attempts, 0) - loginsPassed,
+      outcomes: loginOutcomes,
+      recentFailures: loginFailures.map((l) => ({
+        id: l.id,
+        at: iso(l.at),
+        user: l.user_id ? people.get(l.user_id) || { id: l.user_id, name: null, email: null } : null,
+        email: l.email,
+        via: l.via,
+        platform: l.platform || null,
+        deviceId: l.device_id || null,
+        version: l.app_version || null,
+        outcome: l.outcome,
+        detail: l.detail || null,
+      })),
+    },
     uploads: {
       total: uploads.reduce((sum, u) => sum + n(u.uploads), 0),
       refused: uploads.filter((u) => u.status !== 200).reduce((sum, u) => sum + n(u.uploads), 0),
@@ -244,7 +293,7 @@ async function namesOf(ids) {
  */
 async function devices(query) {
   const scope = scopeOf(query);
-  const [counted, uploaded, last] = await Promise.all([
+  const [counted, uploaded, last, signedIn, lastSignIn] = await Promise.all([
     select(
       `SELECT user_id, platform, device_id, SUM(events) AS events, MAX(day) AS last_day,
               SUM(CASE WHEN type = 'app.open' THEN events ELSE 0 END) AS opens,
@@ -267,6 +316,17 @@ async function devices(query) {
            ON newest.id = u.id`,
       scope
     ),
+    select(
+      `SELECT user_id, platform, device_id, SUM(attempts) AS logins,
+              SUM(CASE WHEN outcome <> 'ok' THEN attempts ELSE 0 END) AS failed, MAX(day) AS last_day
+         FROM usage_login_days WHERE ${DAYS} AND user_id <> 0${narrowed(scope)} GROUP BY user_id, platform, device_id`,
+      scope
+    ),
+    select(
+      `SELECT user_id, platform, device_id, MAX(at) AS last_at FROM usage_logins
+        WHERE at >= :start AND at < :end AND user_id IS NOT NULL${narrowed(scope)} GROUP BY user_id, platform, device_id`,
+      scope
+    ),
   ]);
 
   const rows = new Map();
@@ -287,6 +347,14 @@ async function devices(query) {
   }
   for (const r of uploaded) {
     Object.assign(rowOf(r), { uploads: n(r.uploads), refused: n(r.refused), dropped: n(r.dropped), lastUploadAt: iso(r.last_upload) });
+  }
+  for (const r of signedIn) {
+    const row = rowOf(r);
+    Object.assign(row, { logins: n(r.logins), loginsFailed: n(r.failed) });
+    if (!row.lastDay || dayText(r.last_day) > row.lastDay) row.lastDay = dayText(r.last_day);
+  }
+  for (const r of lastSignIn) {
+    if (rows.has(`${r.user_id}:${r.platform}:${r.device_id}`)) rowOf(r).lastLoginAt = iso(r.last_at);
   }
   for (const r of last) {
     if (rows.has(`${r.user_id}:${r.platform}:${r.device_id}`)) {
@@ -326,14 +394,20 @@ async function devices(query) {
           refused: r.refused || 0,
           dropped: r.dropped || 0,
           lastUploadAt: r.lastUploadAt || null,
+          logins: r.logins || 0,
+          loginsFailed: r.loginsFailed || 0,
+          lastLoginAt: r.lastLoginAt || null,
           appVersion: r.appVersion || null,
           skewMs: r.skewMs ?? null,
           client: r.client || null,
         };
       })
-      .sort((a, b) => String(b.lastUploadAt || b.lastDay || "").localeCompare(String(a.lastUploadAt || a.lastDay || "")) || b.events - a.events),
+      .sort((a, b) => latestOf(b).localeCompare(latestOf(a)) || b.events - a.events),
   };
 }
+
+/** A device's latest sign of life: an upload, a sign-in, or the day of either. */
+const latestOf = (r) => [r.lastUploadAt, r.lastLoginAt, r.lastDay].filter(Boolean).sort().pop() || "";
 
 const journeyOut = (r) => ({ from: r.fromStation, to: r.toStation, date: r.journeyDate, train: r.train, cls: r.classCode });
 

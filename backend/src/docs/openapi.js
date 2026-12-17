@@ -3610,6 +3610,8 @@ module.exports = {
           "with no place — the limit is reached, it is blocked, the platform is unknown or switched off, or " +
           "`deviceId` or `platform` is missing or malformed — is answered `valid: false` and nothing else: " +
           "still a 200, in the same shape, with no reason. Staff can read the reason on the account's devices.\n\n" +
+          "Every call is also counted as a sign-in from the tool — let in, signed in but not let in, or refused, and " +
+          "why — for the Usage tab, whoever made it and whatever the recording setting. The answer does not change.\n\n" +
           "Each subscription can set its own rules on the app's `version`, platform by platform: require one, set " +
           "the oldest it accepts, block single versions. Each subscription is answered on its own: when its rules " +
           "turn the version away and that is the only thing in the way — the account holds it and the device has a " +
@@ -3796,20 +3798,28 @@ module.exports = {
           "Counts by day (Dhaka), from each day's totals — kept for good — and booking runs, kept two years. Without " +
           "`from` and `to`, the last 30 days; at most 400. Narrow by `platform`, `version`, `userId`, `deviceId` or " +
           "`subscriptionId` (accounts that have held it). Includes uploads turned away, with the reason, and how much " +
-          "space the usage tables take as MySQL last measured it, and whom the apps record now (`recording`).",
+          "space the usage tables take as MySQL last measured it, and whom the apps record now (`recording`).\n\n" +
+          "`logins` counts sign-ins from the tool — every call to `POST /subscriptions/check`, whatever the recording " +
+          "setting: `passed` (let in) and `failed`, and `outcomes` by `outcome`, `via` (`password`, or `token` for the " +
+          "app's saved sign-in) and `detail`. Outcomes: `ok` (let in); `not_let_in` (signed in, but nothing valid on the " +
+          "device — `detail` says why, as on the account's devices); `wrong_password`, `no_account`, `paused`, " +
+          "`restricted`, `unverified`, `token_invalid`, `bad_version`. `recentFailures` lists the latest 20 failed, " +
+          "newest first, with the account — or, when the email matched none, the email as typed. Each day's point " +
+          "carries `logins` and `loginsFailed`. Attempts are kept as long as events; the day counts, for good.",
         ...secured("subscription:usage"),
         parameters: USAGE_SCOPE,
-        responses: { 200: response("Totals, runs, a point a day, versions, errors, seat plans and maps, uploads, storage", { type: "object" }) },
+        responses: { 200: response("Totals, runs, a point a day, sign-ins, versions, errors, seat plans and maps, uploads, storage", { type: "object" }) },
       },
     },
 
     "/subscriptions/usage/devices": {
       get: {
         tags: ["Subscriptions"],
-        summary: "Each device that sent anything in the span, with its account",
+        summary: "Each device that sent anything or signed in in the span, with its account",
         description:
           "Events, opens, runs and how many reached the OTP step, errors, the app version and clock gap of its last " +
-          "upload, events it lost, uploads turned away, and the note staff keep on the device.",
+          "upload, events it lost, uploads turned away, and the note staff keep on the device. Sign-ins from the tool " +
+          "too: `logins`, `loginsFailed` and `lastLoginAt` — a device that only signed in is listed as well.",
         ...secured("subscription:usage"),
         parameters: USAGE_SCOPE,
         responses: { 200: response("The devices", { type: "object" }) },
