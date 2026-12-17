@@ -7,6 +7,7 @@ const versions = require("../services/appVersionService");
 const feed = require("../services/seatPlanFeedService");
 const appTokens = require("../services/appTokenService");
 const notices = require("../services/appNoticeService");
+const usage = require("../services/usageService");
 const audit = require("../services/auditService");
 const { AUDIT_ACTIONS } = require("../constants/auditActions");
 
@@ -78,6 +79,8 @@ const check = asyncHandler(async (req, res) => {
   const answer = {
     user: { name: user.fullName, email: user.email },
     subscriptions: await subscriptions.validityFor(user, sent),
+    // Whether the app records its usage, and how it sends it — the server's choice alone.
+    usage: await usage.blockFor(user),
   };
   // Signed in with the password from a named device: a token for next time.
   if (!viaToken) {
@@ -99,6 +102,35 @@ const seatPlans = asyncHandler(async (req, res) => {
   const answer = await feed.forSubscriber(user, sent, { train: req.body.train, className: req.body.class, coach: req.body.coach });
   res.set("Cache-Control", "no-store");
   res.json(answer);
+});
+
+/**
+ * A batch of what a subscriber's app did, signed in with the app's token —
+ * stored when the account is recorded (usageService `receive`).
+ */
+const usageUpload = asyncHandler(async (req, res) => {
+  const bytes = Number.parseInt(req.get("content-length"), 10);
+  const answer = await usage.receive({ bearer: appTokens.bearerOf(req), body: req.body, bytes: Number.isNaN(bytes) ? null : bytes });
+  res.set("Cache-Control", "no-store");
+  res.json(answer);
+});
+
+/* ---------------- Whose app usage is recorded ---------------- */
+
+const usageRecording = asyncHandler(async (_req, res) => {
+  res.json(await usage.recording());
+});
+
+const setUsageRecording = asyncHandler(async (req, res) => {
+  res.json(await usage.setMode(req.body.mode, actor(req)));
+});
+
+const addUsageAccount = asyncHandler(async (req, res) => {
+  res.status(201).json(await usage.addAccount(req.body.userId, actor(req)));
+});
+
+const removeUsageAccount = asyncHandler(async (req, res) => {
+  res.json(await usage.removeAccount(req.params.userId));
 });
 
 // Whoever sets version rules picks from every subscription too, closed ones included.
@@ -231,6 +263,11 @@ const unblockVersion = asyncHandler(async (req, res) => {
 module.exports = {
   check,
   seatPlans,
+  usageUpload,
+  usageRecording,
+  setUsageRecording,
+  addUsageAccount,
+  removeUsageAccount,
   list,
   mine,
   create,

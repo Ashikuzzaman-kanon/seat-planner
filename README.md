@@ -696,6 +696,44 @@ curl -X POST https://seat-planner-api.onrender.com/api/v1/subscriptions/seat-pla
 - Answers come compressed (a whole train is a few kilobytes), from any origin,
   and every call is in the audit log as `subscription.seat_plans`.
 
+**App usage, sent by subscribers' apps.** A subscriber's app can record what
+it does (opens, booking runs, scans, seat maps, errors, call counts) and send
+it here in batches, to be counted. The app team's contract is schema 1, kept
+as a JSON Schema in `backend/src/data/usage/usage-events.schema.json`.
+
+- **Whose usage is recorded is staff's choice alone**: *Settings → App usage →
+  Record app usage for* is Nobody (the default), Only the accounts picked
+  (`PUT /subscriptions/usage/recording` and `…/recording/accounts`, with
+  `subscription:manage`), or Every subscriber. Only accounts with a
+  subscription running, or one that ended in the last 7 days (*Keep taking an
+  app's usage after its subscription ends*), are recorded.
+- **Subscribers do nothing.** The check's answer carries a `usage` block, and
+  the app follows it: no setting, no new sign-in, no new device.
+
+  ```json
+  { "user": { … }, "subscriptions": [ … ],
+    "usage": { "enabled": true, "flushSeconds": 60, "maxBatch": 200, "maxBytes": 262144, "gzip": false, "scanRows": false } }
+  ```
+
+  `enabled: false` tells the app to record nothing and delete what it still
+  holds. The other values are settings in the same group.
+- The app sends `POST /api/v1/subscriptions/usage` with its token
+  (`Authorization: Bearer`) and nothing else; the body names the same device.
+  It may be up to 256 KB unzipped and may come with `Content-Encoding: gzip`.
+  The answer counts what was kept: `{ "accepted": 47, "duplicates": 2,
+  "rejected": [{ "id": "…", "reason": "invalid" }], "usage": { … } }`. Each
+  event is judged on its own; one is stored once however often it is sent,
+  and a type this server does not know yet is stored as it came.
+- Refusals carry only the contract's codes: `401 token-invalid`,
+  `403 usage-disabled`, `403 device-mismatch`, `400 bad-envelope`,
+  `400 schema-unsupported`, `413 too-large`, `429 rate-limited` (with
+  `Retry-After`). Why an upload was turned away is kept for staff, on the
+  upload's record and as `usage.refused` in the audit log. Uploads themselves
+  are not audited one by one.
+- Each event is kept 30 days (*Keep each app event for*), each booking run two
+  years, and each day's counts for good. The daily `usage.prune` job deletes
+  what is past its time. Answers from any origin, like the check.
+
 ## Tests
 
 Every push runs them on GitHub Actions (`.github/workflows/ci.yml`): the

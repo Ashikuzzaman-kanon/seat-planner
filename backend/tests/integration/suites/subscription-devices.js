@@ -136,8 +136,9 @@ const A1 = { deviceId: "android-phone-0001", platform: "android" };
   const noDevice = await ask(USER, {});
   check("a check that names no device is answered, not refused", noDevice.status === 200, say(noDevice));
   check("with nothing valid", noDevice.body.subscriptions.length > 0 && noDevice.body.subscriptions.every((s) => s.valid === false), JSON.stringify(noDevice.body));
-  check("in the same shape as ever — a code and a yes or no",
-    Object.keys(noDevice.body).sort().join() === "subscriptions,user" && noDevice.body.subscriptions.every((s) => Object.keys(s).sort().join() === "code,valid"),
+  check("in the same shape as ever — a code and a yes or no (and whether the app records its usage)",
+    Object.keys(noDevice.body).sort().join() === "subscriptions,usage,user" && noDevice.body.subscriptions.every((s) => Object.keys(s).sort().join() === "code,valid") &&
+      Object.keys(noDevice.body.usage).sort().join() === "enabled,flushSeconds,gzip,maxBatch,maxBytes,scanRows",
     JSON.stringify(noDevice.body));
   check("and why is written down for staff", (await refusal("no_device"))?.attempts === 1, JSON.stringify((await staffView()).refusals));
   const stamped = new Date((await refusal("no_device")).lastAt).getTime();
