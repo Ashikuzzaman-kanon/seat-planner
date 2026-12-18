@@ -93,3 +93,13 @@ export async function replacePlan(id, payload, planId = null) {
   const { data } = await api.post(`/plans/${id}/replace`, { ...payload, planId });
   return data;
 }
+
+/**
+ * Copy a train's approved plans to another train: a new plan for each coach
+ * in `coaches` ([{ planId, coachNo? }]), as drafts — or submitted too.
+ * Returns { train, status, results: [{ sourceId, coachNo, ok, id | reason }] }.
+ */
+export async function copyTrainPlans({ fromTrainNameId, toTrainNameId, coaches, submit = false }) {
+  const { data } = await api.post("/plans/copy-train", { fromTrainNameId, toTrainNameId, coaches, submit });
+  return data;
+}

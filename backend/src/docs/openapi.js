@@ -4032,6 +4032,42 @@ module.exports = {
       },
     },
 
+    "/plans/copy-train": {
+      post: {
+        tags: ["Seat plans"],
+        summary: "Copy a train's seat plans to another train",
+        description: [
+          "A new plan on the other train for each coach chosen — the approved plan's layout, type and class — under the",
+          "coach number given (the plan's own when none). Each on its own: a coach the other train has a plan for already,",
+          "a number chosen twice, or a plan that is not an approved plan of the train copied from is skipped with the",
+          "reason, and the rest are copied. The copies' From/To labels become the new train's end stations (blank when",
+          "its route is not known). Saved as drafts; with `submit` (needs plan:update) an approver's are approved at once",
+          "and anyone else's wait for approval, with one notice to the approvers. One audit entry, plan.copy_train.",
+        ].join("\n"),
+        ...secured("plan:create"),
+        requestBody: body(
+          obj({
+            fromTrainNameId: int(),
+            toTrainNameId: int(),
+            coaches: arr(obj({ planId: int(), coachNo: str("Under this number on the other train; the plan's own when left out") })),
+            submit: bool(),
+          })
+        ),
+        responses: {
+          200: response(
+            "Each coach copied, or why not",
+            obj({
+              train: obj({ id: int(), name: str() }),
+              status: str("draft, pending or approved — what the copies are"),
+              results: arr(obj({ sourceId: int(), coachNo: str(), ok: bool(), id: int("The new plan"), reason: str("Why it was skipped") })),
+            })
+          ),
+          400: errors[400],
+          403: errors[403],
+        },
+      },
+    },
+
     "/plans/{id}/restore": {
       post: {
         tags: ["Seat plans"],

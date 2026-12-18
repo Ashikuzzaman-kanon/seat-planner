@@ -39,6 +39,17 @@ const detailsRules = [
 /** A new layout for a plan in use: the plan as the editor has it, and the draft it was saved as, if any. */
 const replaceRules = [...planFieldRules, body("planId").optional({ values: "null" }).isInt().withMessage("Invalid plan id")];
 
+/** A train's plans to copy to another: which, under what coach numbers, and whether to submit them. */
+const copyTrainRules = [
+  body("fromTrainNameId").isInt({ min: 1 }).withMessage("Choose the train to copy from"),
+  body("toTrainNameId").isInt({ min: 1 }).withMessage("Choose the train to copy to"),
+  body("coaches").isArray({ min: 1, max: 100 }).withMessage("coaches is a list of the plans to copy, 1 to 100"),
+  body("coaches.*.planId").isInt({ min: 1 }).withMessage("Each coach names the plan to copy"),
+  body("coaches.*.coachNo").optional({ values: "null" }).isString().bail().trim().isLength({ max: 50 })
+    .withMessage("Coach number must be at most 50 characters"),
+  body("submit").optional().isBoolean().withMessage("submit is true or false"),
+];
+
 // Deep layout shape is checked in the service.
 const updatePlanRules = planFieldRules;
 
@@ -57,6 +68,7 @@ module.exports = {
   templateRules,
   detailsRules,
   replaceRules,
+  copyTrainRules,
   updatePlanRules,
   rejectRules,
   statusRule,

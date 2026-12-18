@@ -12,6 +12,7 @@
     "plans": "node plans-ui.js",
     "plan-editor": "node plan-editor-ui.js",
     "plan-templates": "node plan-templates-ui.js",
+    "plan-copy-train": "node plan-copy-train-ui.js",
     "railway-sync": "node railway-sync-ui.js",
     "features": "node feature-switches-ui.js",
     "usage": "node usage-ui.js",
