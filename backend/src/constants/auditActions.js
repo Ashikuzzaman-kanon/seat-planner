@@ -174,6 +174,8 @@ const AUDIT_ACTIONS = Object.freeze({
   PLAN_RESTORE: "plan.restore",
   PLAN_DETAILS: "plan.details",
   PLAN_REPLACE: "plan.replace",
+  // A train's plans copied to another train, all at once.
+  PLAN_COPY_TRAIN: "plan.copy_train",
 
   // A subscription's app: where it is got from, and notices about its versions.
   SUBSCRIPTION_APP_LINK: "subscription.app_link",
