@@ -326,9 +326,10 @@ docker rm oom
   CPU allowance (check Render's pricing page for the current figures) and restarts it if it goes over;
   Vercel limits each server function's memory and run time.
 - **The database connection pool is resource management.** Sequelize's pool is capped by `DB_POOL_MAX`
-  (default 10, [`backend/src/config/database.js`](../../backend/src/config/database.js)); production runs
-  with **3**, because Aiven's free MySQL allows only a few connections. Without the cap a traffic burst
-  would open more connections than the database accepts, and requests would fail.
+  (default 10, [`backend/src/config/database.js`](../../backend/src/config/database.js)). Production ran
+  with **3** while the database was on Aiven's free MySQL, which allowed only a few connections; TiDB
+  Cloud's free tier allows 400, and production now runs with 10. Without a cap that fits the database, a
+  traffic burst would open more connections than it accepts, and requests would fail.
 - **Other built-in limits:** a request-rate limit on the public Seat Allocation API
   ([`backend/src/utils/rateLimiter.js`](../../backend/src/utils/rateLimiter.js)), a sign-in lockout after
   too many wrong passwords ([`backend/src/services/authService.js`](../../backend/src/services/authService.js)),
@@ -364,8 +365,8 @@ docker rm oom
 >
 > Our Compose file has no limits yet; I would add about 512 MB and one CPU for the API, tell Node its heap
 > limit, and rotate logs. In production Render enforces limits for us. And resource management is not only
-> Docker: our MySQL connection pool is capped at 3 in production because Aiven's free plan allows only a few
-> connections."
+> Docker: our database connection pool is capped in production to what the database accepts, 3 on the
+> old free host and 10 now."
 
 ### Questions you may be asked
 

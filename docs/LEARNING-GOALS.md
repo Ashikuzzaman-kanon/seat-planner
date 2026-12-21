@@ -53,7 +53,7 @@ Done on the sheet, so not listed: deployment strategies, tools and technologies,
 |---|---|---|---|---|
 | Monitoring and Logging | 🟡 | [Monitoring and logging](goals/deployment-monitoring-logging.md) | [33](#33--monitoring) | A health endpoint, the audit-analysis and jobs pages; no outside check or alerts yet. |
 | Security in Application Deployment | ✅ | [Security](goals/deployment-security.md) | [30](#30--security-in-deployment), [35](#35--authentication-and-authorization) | Secrets kept out of Git and images, HTTPS with HSTS, a CORS allow-list, permissions; the gaps are listed. |
-| Rollback and Disaster Recovery | 🟡 | [Rollback and DR](goals/deployment-rollback-dr.md) | [32](#32--rollback-and-disaster-recovery) | Earlier deploys kept, feature switches, durable jobs; no backups of our own yet. |
+| Rollback and Disaster Recovery | 🟡 | [Rollback and DR](goals/deployment-rollback-dr.md) | [32](#32--rollback-and-disaster-recovery) | Earlier deploys kept, feature switches, durable jobs; a real database move from a backup, but no scheduled backups yet. |
 | Best Practices for Application Deployment | ✅ | [Best practices](goals/deployment-best-practices.md) | [40](#40--best-practices-for-application-deployment) | Checked against the twelve factors, with the three gaps to close first. |
 | Jenkins - Basics | 💬 | [Jenkins](goals/jenkins.md#basics) | [41](#41--jenkins---basics) | Not used: CI here is GitHub Actions. Explained, with a Jenkins in Docker to try. |
 | Jenkins - Freestyle Project | 💬 | [Jenkins](goals/jenkins.md#freestyle-project) | [42](#42--jenkins---freestyle-project) | The backend tests as a freestyle job, field by field. |
@@ -343,7 +343,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **Topic.** Running across managed services.
 
-**In Seat Planner.** Web on Vercel, API on Render (Docker), MySQL on Aiven, audit log on MongoDB Atlas. The web app proxies `/api` to the API, so the browser only ever talks to one origin.
+**In Seat Planner.** Web on Vercel, API on Render (Docker), the MySQL-compatible database on TiDB Cloud, audit log on MongoDB Atlas. The web app proxies `/api` to the API, so the browser only ever talks to one origin.
 
 **Code.** [API proxy](../frontend/next.config.mjs#L29) · [README: Deployment](../README.md)
 
@@ -415,7 +415,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **Topic.** The tools that build, ship and run the system, and what each one is for.
 
-**In Seat Planner.** Docker builds the two images and Docker Compose runs the whole stack; Caddy is the reverse proxy and obtains HTTPS certificates; Vercel hosts the web app, Render the API container and Aiven the MySQL database; GitHub Actions tests every change and builds the Android release; sequelize-cli applies the schema migrations; Gradle builds the Android app.
+**In Seat Planner.** Docker builds the two images and Docker Compose runs the whole stack; Caddy is the reverse proxy and obtains HTTPS certificates; Vercel hosts the web app, Render the API container and TiDB Cloud the MySQL-compatible database; GitHub Actions tests every change and builds the Android release; sequelize-cli applies the schema migrations; Gradle builds the Android app.
 
 **Code.** [backend/Dockerfile](../backend/Dockerfile) · [docker-compose.yml](../docker-compose.yml) · [Caddyfile](../Caddyfile) · [ci.yml](../.github/workflows/ci.yml) · [android.yml](../.github/workflows/android.yml) · [the migrate command](../backend/package.json#L17) · [the Android build](../android/app/build.gradle.kts)
 

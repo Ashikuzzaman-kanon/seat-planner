@@ -239,7 +239,7 @@ docker port seat-planner-mongo-1                    # 27017/tcp -> 127.0.0.1:270
 - The web image is built with `NEXT_PUBLIC_API_BASE_URL=/api`, a **relative** address, so the same image
   works behind any domain: the proxy decides where `/api` goes.
 - In production the same idea holds across services: Vercel rewrites `/api/*` to the Render API, and the
-  API reaches Aiven MySQL over TLS by host name.
+  API reaches its MySQL-compatible database on TiDB Cloud over TLS by host name.
 
 ### At larger scale
 
@@ -383,8 +383,8 @@ docker inspect seat-planner-mongo-1 --format "{{.State.Status}} since {{.State.S
   backend waits for `service_healthy`. Check it with
   `docker inspect seat-planner-db-1 --format "{{json .State.Health}}"`.
 - **A real production incident:** the API on Render failed with `getaddrinfo ENOTFOUND` for the database
-  host. The logs said "cannot resolve the database's name"; the cause was that Aiven had powered the
-  free database off after a period without use. Powering it on and redeploying fixed it. The lesson:
+  host. The logs said "cannot resolve the database's name"; the cause was that Aiven, the database's host
+  at the time, had powered the free database off after a period without use. Powering it on and redeploying fixed it. The lesson:
   read the first error in the log, not the last.
 - **In production** the logs are in the Render dashboard (*Logs* tab) and the Vercel dashboard. The free
   Render plan has no shell, so `exec`-style debugging is not available there; logs are all you have,

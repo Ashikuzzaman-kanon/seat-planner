@@ -424,7 +424,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **Topic.** Running the system somewhere other people can use it.
 
-**In Seat Planner.** Docker images for both halves; Docker Compose for self-hosting, with Caddy in front (it serves HTTPS automatically when given a domain); live on Vercel (web), Render (API), Aiven (MySQL) and MongoDB Atlas. Database migrations run on every start. Every branch and pull request also gets a preview address for the web app; previews call the same API, which admits them by a pattern in its CORS allow-list.
+**In Seat Planner.** Docker images for both halves; Docker Compose for self-hosting, with Caddy in front (it serves HTTPS automatically when given a domain); live on Vercel (web), Render (API), TiDB Cloud (MySQL-compatible database) and MongoDB Atlas. Database migrations run on every start. Every branch and pull request also gets a preview address for the web app; previews call the same API, which admits them by a pattern in its CORS allow-list.
 
 **Code.** [backend/Dockerfile](../backend/Dockerfile) · [frontend/Dockerfile](../frontend/Dockerfile) · [docker-compose.yml](../docker-compose.yml) · [Caddyfile](../Caddyfile) · [next.config.mjs (API proxy)](../frontend/next.config.mjs#L29) · [allowedOrigin.originPolicy](../backend/src/utils/allowedOrigin.js#L66)
 

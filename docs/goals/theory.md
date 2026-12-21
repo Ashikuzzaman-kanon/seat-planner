@@ -5,7 +5,7 @@
 Everything to learn for the theory demos, in one document, in the order to study it:
 the open sub-goals of *App Deployment (Basic)*, *App Deployment (Intermediate)* and *Multiply productivity using AI*.
 
-About 24,000 words: roughly 2 hours of reading, longer with the exercises.
+About 25,000 words: roughly 2.5 hours of reading, longer with the exercises.
 Each part stands on its own, so it can be read one sitting at a time.
 
 The debugging demo is live, not theory, so it is not in here. Its runbook is [debugging-demo.md](debugging-demo.md).
@@ -298,7 +298,7 @@ docker port seat-planner-mongo-1                    # 27017/tcp -> 127.0.0.1:270
 - The web image is built with `NEXT_PUBLIC_API_BASE_URL=/api`, a **relative** address, so the same image
   works behind any domain: the proxy decides where `/api` goes.
 - In production the same idea holds across services: Vercel rewrites `/api/*` to the Render API, and the
-  API reaches Aiven MySQL over TLS by host name.
+  API reaches its MySQL-compatible database on TiDB Cloud over TLS by host name.
 
 #### At larger scale
 
@@ -442,8 +442,8 @@ docker inspect seat-planner-mongo-1 --format "{{.State.Status}} since {{.State.S
   backend waits for `service_healthy`. Check it with
   `docker inspect seat-planner-db-1 --format "{{json .State.Health}}"`.
 - **A real production incident:** the API on Render failed with `getaddrinfo ENOTFOUND` for the database
-  host. The logs said "cannot resolve the database's name"; the cause was that Aiven had powered the
-  free database off after a period without use. Powering it on and redeploying fixed it. The lesson:
+  host. The logs said "cannot resolve the database's name"; the cause was that Aiven, the database's host
+  at the time, had powered the free database off after a period without use. Powering it on and redeploying fixed it. The lesson:
   read the first error in the log, not the last.
 - **In production** the logs are in the Render dashboard (*Logs* tab) and the Vercel dashboard. The free
   Render plan has no shell, so `exec`-style debugging is not available there; logs are all you have,
@@ -828,9 +828,10 @@ docker rm oom
   CPU allowance (check Render's pricing page for the current figures) and restarts it if it goes over;
   Vercel limits each server function's memory and run time.
 - **The database connection pool is resource management.** Sequelize's pool is capped by `DB_POOL_MAX`
-  (default 10, [`backend/src/config/database.js`](../../backend/src/config/database.js)); production runs
-  with **3**, because Aiven's free MySQL allows only a few connections. Without the cap a traffic burst
-  would open more connections than the database accepts, and requests would fail.
+  (default 10, [`backend/src/config/database.js`](../../backend/src/config/database.js)). Production ran
+  with **3** while the database was on Aiven's free MySQL, which allowed only a few connections; TiDB
+  Cloud's free tier allows 400, and production now runs with 10. Without a cap that fits the database, a
+  traffic burst would open more connections than it accepts, and requests would fail.
 - **Other built-in limits:** a request-rate limit on the public Seat Allocation API
   ([`backend/src/utils/rateLimiter.js`](../../backend/src/utils/rateLimiter.js)), a sign-in lockout after
   too many wrong passwords ([`backend/src/services/authService.js`](../../backend/src/services/authService.js)),
@@ -866,8 +867,8 @@ docker rm oom
 >
 > Our Compose file has no limits yet; I would add about 512 MB and one CPU for the API, tell Node its heap
 > limit, and rotate logs. In production Render enforces limits for us. And resource management is not only
-> Docker: our MySQL connection pool is capped at 3 in production because Aiven's free plan allows only a few
-> connections."
+> Docker: our database connection pool is capped in production to what the database accepts, 3 on the
+> old free host and 10 now."
 
 #### Questions you may be asked
 
@@ -1044,7 +1045,7 @@ Think of it as layers. An attacker has to get through all of them; each one you 
 | **Transport** | Data on the wire | HTTPS everywhere (TLS), HSTS so browsers never fall back to HTTP, TLS to the database with certificate checks |
 | **Network** | What can be reached at all | Only the entry point is public; databases private or IP-restricted; firewalls |
 | **The running app** | Requests themselves | Authentication, authorization (permissions), input validation, CORS allow-list, rate limits, bot checks, security headers, no stack traces to users |
-| **People and access** | Accounts on GitHub, Vercel, Render, Aiven | Two-factor sign-in, fewest people with production access, separate accounts, no shared passwords |
+| **People and access** | Accounts on GitHub, Vercel, Render, TiDB Cloud | Two-factor sign-in, fewest people with production access, separate accounts, no shared passwords |
 | **Data** | What is stored | Hashed passwords, encryption at rest (managed DBs do this), backups, separate test data |
 | **Detection** | Knowing something happened | Audit trail, logs, alerts (see [Monitoring and logging](#part-4-monitoring-and-logging)) |
 
@@ -1097,17 +1098,19 @@ attacker the framework; better hidden). In the CORS test, the first answer carri
 - *(checked)* The web app redirects HTTP to HTTPS (`308`) and sends **HSTS** with a two-year `max-age`
   (Vercel does this). The API is HTTPS-only on Render.
 - Self-hosted, Caddy gets and renews a certificate automatically ([`Caddyfile`](../../Caddyfile)).
-- The connection to Aiven MySQL is encrypted (`DB_SSL=true`). **But** the certificate is not verified by
-  default, because no CA file is shipped
-  ([`backend/src/config/database.js`](../../backend/src/config/database.js), lines 5-9): encrypted, but a
-  machine in the middle could pose as the database. The fix is to ship Aiven's CA certificate and set
-  `DB_SSL_REJECT_UNAUTHORIZED=true`.
+- *(checked)* The connection to the database (TiDB Cloud) is encrypted (`DB_SSL=true`) **and** its
+  certificate is verified (`DB_SSL_REJECT_UNAUTHORIZED=true`, read in
+  [`backend/src/config/database.js`](../../backend/src/config/database.js)). TiDB Cloud's certificate comes
+  from Let's Encrypt, which Node already trusts, so no CA file has to be shipped. On the earlier host,
+  Aiven, the check was off: its certificate comes from Aiven's own CA, which Node does not trust without
+  that file, so the connection was encrypted but a machine in the middle could have posed as the database.
 
 **Network**
 
 - Self-hosted: only Caddy is published; MySQL is not reachable from outside and MongoDB only from the
   machine itself ([`docker-compose.yml`](../../docker-compose.yml)).
-- In production the database is a managed service reached over TLS with a password.
+- In production the database is a managed service reached over TLS with a password. Its public endpoint
+  accepts connections from any address, because Render's free plan has no fixed outgoing address.
 
 **The running app**
 
@@ -1144,7 +1147,7 @@ attacker the framework; better hidden). In the CORS test, the first answer carri
 | Gap | Why it matters | The fix |
 |---|---|---|
 | Vercel **preview deployments use the production API and data** | Anyone testing a branch works on real data | A separate staging API and database for previews |
-| Database certificate not verified | Encrypted, but open to impersonation | Ship the CA, set `DB_SSL_REJECT_UNAUTHORIZED=true` |
+| The database accepts connections from any address | Only TLS and the password stand between the internet and the data | Limit TiDB Cloud's IP access list to the outgoing addresses Render publishes for its region |
 | API has no security headers (`X-Powered-By: Express` is visible) | Small, but free to fix | `app.disable("x-powered-by")` and the `helmet` middleware |
 | No dependency or image scan in CI | Known flaws arrive unnoticed | Dependabot, plus `npm audit --audit-level=high` or Trivy as a CI step |
 | `ci.yml` does not set `permissions:` | The CI token gets the repository default | `permissions: { contents: read }` at the top, as `android.yml` already does for its job |
@@ -1183,7 +1186,8 @@ attacker the framework; better hidden). In the CORS test, the first answer carri
 > show stack traces in production; and sensitive actions go to an audit trail.
 >
 > And I would be upfront about what is missing: preview deployments share production data, the database
-> certificate is not verified, and nothing scans dependencies automatically. Each has a small, known fix."
+> accepts connections from any address, protected only by TLS and its password, and nothing scans
+> dependencies automatically. Each has a small, known fix."
 
 ### Questions you may be asked
 
@@ -1540,18 +1544,35 @@ cd .. ; Remove-Item -Recurse -Force revert-demo
 
 **A real small disaster**
 
-Aiven powered off the free MySQL database after a period without use. The API's logs showed
-`getaddrinfo ENOTFOUND` (the database's name no longer resolved) and every request failed. Recovery: power
-the database on in Aiven's console, then redeploy the API on Render. Data was intact. Lessons: free tiers can
-be switched off, and an external uptime check would have noticed first
+Aiven, the database's host at the time, powered off the free MySQL database after a period without use.
+The API's logs showed `getaddrinfo ENOTFOUND` (the database's name no longer resolved) and every request
+failed. Recovery: power the database on in Aiven's console, then redeploy the API on Render. Data was
+intact. Lessons: free tiers can be switched off, and an external uptime check would have noticed first
 (see [Monitoring and logging](#part-4-monitoring-and-logging)).
+
+**A real bigger one: the free plan was retired**
+
+On 21 December 2026 Aiven retired its free MySQL plan: the remaining free databases were powered off, and
+their data and backups deleted that day. The runbook below was carried out for real:
+
+1. Powered the database on once more and took a full `mysqldump`: 68 tables, 112,236 rows, 18.7 MB.
+2. Proved the backup by restoring it into a local MySQL (16 seconds) and comparing every table's row count
+   with the live database.
+3. Created a free TiDB Cloud instance, which speaks MySQL, with the database set to compare text without
+   regard to case as MySQL does. Loaded the dump (77 seconds) and compared the counts again.
+4. Changed the API's `DB_*` settings on Render, redeployed, and checked the API was connected and writing.
+
+About 40 minutes from the backup to the site being live again. At most the few minutes between the backup
+and the old database being switched off were lost. Lessons: a free plan can disappear entirely, not just
+pause; a backup counts only once a restore of it has been checked; and "MySQL-compatible" is not
+"identical" (TiDB compares text case-sensitively unless the database is created otherwise).
 
 **The gaps, honestly**
 
 | Gap | Risk | What to add |
 |---|---|---|
-| **No backups of our own** | If the Aiven service or account is lost, so is the data. What a free managed plan keeps, and for how long, must be checked, not assumed. | A scheduled job (for example a nightly GitHub Actions workflow) running `mysqldump` and storing the file privately, plus `mongodump` for the audit log |
-| **No restore ever tested** | Unknown whether a backup would work, or how long it takes | A restore drill into a scratch database; write down the time it took |
+| **No scheduled backups** | One backup was taken by hand, on the day the old free plan was retired. Anything since lives only in TiDB Cloud, and what its free plan keeps, and for how long, must be checked, not assumed. | A scheduled job (for example a nightly GitHub Actions workflow) running `mysqldump` and storing the file privately, plus `mongodump` for the audit log |
+| **Restore tested once** | It worked (16 seconds locally, 77 into TiDB Cloud), but by hand and only once | A timed restore drill on a schedule, into a scratch database |
 | **No written RPO / RTO** | Nobody knows what "recovered" means | A sensible start for this project: RPO 24 hours, RTO 2 hours |
 | **No runbook** | Recovery depends on memory | The steps below, kept in the repository |
 | **Settings live only in dashboards** | Render and Vercel settings would have to be re-entered by hand | A `render.yaml` blueprint; the variable list is already in the README |
@@ -1559,9 +1580,12 @@ be switched off, and an external uptime check would have noticed first
 A first runbook, *"the production database is lost"*:
 
 1. Turn on maintenance: switch off the affected tabs with feature switches, or stop the Render service.
-2. Create a new MySQL service (Aiven, or any MySQL 8 with TLS).
-3. Restore the latest dump into it (`mysql ... < backup.sql`).
-4. On Render, change `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`; redeploy (pending migrations run on start).
+2. Create a new MySQL-compatible database with TLS. Production now uses TiDB Cloud; there, create the
+   database with `utf8mb4_0900_ai_ci` so text compares as it does on MySQL.
+3. Restore the latest dump into it (`mysql ... < backup.sql`), then compare row counts table by table with
+   the source.
+4. On Render, change `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`; redeploy (pending migrations
+   run on start).
 5. Check `/api/v1/health`, sign in, open a booking; then switch the tabs back on.
 6. Write down what was lost (the time between the backup and the failure) and how long it took.
 
@@ -1601,10 +1625,12 @@ A first runbook, *"the production database is lost"*:
 > broken tab off in seconds without deploying, and background jobs survive a crash because they are stored
 > with a lease.
 >
-> For DR the honest answer is: we have no backups of our own yet. I practised the procedure, dump, drop,
-> restore, on a test MySQL in Docker, and the next step is a nightly dump job and one timed restore drill.
-> We had a small real incident when Aiven switched off the free database; recovery was to power it on and
-> redeploy."
+> For DR we went through a real one. On 21 December 2026 our database host retired its free MySQL plan and
+> deleted what was left on it. I took a full dump, proved it by restoring it locally and comparing every
+> table, loaded it into TiDB Cloud and switched the API over: about 40 minutes from backup to live. Before
+> that I had practised the procedure, dump, drop, restore, on a test MySQL in Docker, and we had a smaller
+> incident when the free database was switched off for inactivity. What is still missing is a nightly dump
+> job, so the next time does not depend on catching it in time."
 
 ### Questions you may be asked
 
@@ -1711,7 +1737,7 @@ is the kind of judgement the demo is really about.
 | Small, frequent releases | ✅ 27 pull requests merged in the month from 2 October to 1 November 2026 | Git history |
 | Dependencies locked | ✅ `npm ci` in CI and in the images | Dockerfiles, `ci.yml` |
 | Config from the environment | ✅ Every setting is an environment variable, listed with its purpose in the README | [`README.md`](../../README.md), [`backend/src/config/env.js`](../../backend/src/config/env.js) |
-| Backing services attached by address | ✅ `DB_HOST`, `MONGO_URI`; local Docker, Aiven or Atlas without code changes | [`backend/src/config/database.js`](../../backend/src/config/database.js) |
+| Backing services attached by address | ✅ `DB_HOST`, `MONGO_URI`; local Docker, TiDB Cloud or Atlas without code changes. Production's database moved from Aiven to TiDB Cloud with new settings only | [`backend/src/config/database.js`](../../backend/src/config/database.js) |
 | Disposability | ✅ Graceful SIGTERM shutdown; durable jobs survive a killed process | [`backend/src/server.js`](../../backend/src/server.js) |
 | Logs to stdout | ✅ Collected by Render and Vercel | |
 | Dev/prod parity | 🟡 Compose runs the same engines (MySQL 8, MongoDB 7) as production; but Vercel previews use the **production** API and data | [`docker-compose.yml`](../../docker-compose.yml) |
@@ -1720,7 +1746,7 @@ is the kind of judgement the demo is really about.
 | Health checks | 🟡 `/api/v1/health` exists but does not check the database | [`backend/src/routes/index.js`](../../backend/src/routes/index.js) |
 | Monitoring and alerts | ❌ No uptime check, error tracking or alerts | [Monitoring and logging](#part-4-monitoring-and-logging) |
 | Rollback | ✅ Vercel and Render keep earlier deploys; feature switches turn tabs off without a deploy | [Rollback and DR](#part-5-rollback-and-disaster-recovery) |
-| Backups and DR | ❌ No backups of our own, no restore drill | [Rollback and DR](#part-5-rollback-and-disaster-recovery) |
+| Backups and DR | 🟡 One backup taken by hand and restored for real, in the move to TiDB Cloud; no scheduled backups yet | [Rollback and DR](#part-5-rollback-and-disaster-recovery) |
 | Security in the pipeline | 🟡 Secrets kept out of Git and images; no dependency or image scan yet | [Security](#part-3-security-in-application-deployment) |
 | Infrastructure as code | 🟡 Compose and Dockerfiles are code; the Render and Vercel settings live only in their dashboards | |
 | Versioned releases | ✅ for Android: a tag `android-v*` builds and publishes a signed release | [`.github/workflows/android.yml`](../../.github/workflows/android.yml) |
@@ -1766,7 +1792,7 @@ is the kind of judgement the demo is really about.
 > and reviewed. Configuration is all environment variables, documented in the README; the API shuts down
 > gracefully; Vercel and Render keep earlier deploys; and feature switches can turn a tab off without a deploy.
 >
-> Where it falls short, and what I would fix first: we have no backups of our own, nobody is alerted when
+> Where it falls short, and what I would fix first: there are no scheduled backups, nobody is alerted when
 > the site is down, preview deployments share production data, and the image we test is not the image we
 > deploy. Each of these has a small, well-known fix."
 

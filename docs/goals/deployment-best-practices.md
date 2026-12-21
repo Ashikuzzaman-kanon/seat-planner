@@ -84,7 +84,7 @@ is the kind of judgement the demo is really about.
 | Small, frequent releases | ✅ 27 pull requests merged in the month from 2 October to 1 November 2026 | Git history |
 | Dependencies locked | ✅ `npm ci` in CI and in the images | Dockerfiles, `ci.yml` |
 | Config from the environment | ✅ Every setting is an environment variable, listed with its purpose in the README | [`README.md`](../../README.md), [`backend/src/config/env.js`](../../backend/src/config/env.js) |
-| Backing services attached by address | ✅ `DB_HOST`, `MONGO_URI`; local Docker, Aiven or Atlas without code changes | [`backend/src/config/database.js`](../../backend/src/config/database.js) |
+| Backing services attached by address | ✅ `DB_HOST`, `MONGO_URI`; local Docker, TiDB Cloud or Atlas without code changes. Production's database moved from Aiven to TiDB Cloud with new settings only | [`backend/src/config/database.js`](../../backend/src/config/database.js) |
 | Disposability | ✅ Graceful SIGTERM shutdown; durable jobs survive a killed process | [`backend/src/server.js`](../../backend/src/server.js) |
 | Logs to stdout | ✅ Collected by Render and Vercel | |
 | Dev/prod parity | 🟡 Compose runs the same engines (MySQL 8, MongoDB 7) as production; but Vercel previews use the **production** API and data | [`docker-compose.yml`](../../docker-compose.yml) |
@@ -93,7 +93,7 @@ is the kind of judgement the demo is really about.
 | Health checks | 🟡 `/api/v1/health` exists but does not check the database | [`backend/src/routes/index.js`](../../backend/src/routes/index.js) |
 | Monitoring and alerts | ❌ No uptime check, error tracking or alerts | [Monitoring and logging](deployment-monitoring-logging.md) |
 | Rollback | ✅ Vercel and Render keep earlier deploys; feature switches turn tabs off without a deploy | [Rollback and DR](deployment-rollback-dr.md) |
-| Backups and DR | ❌ No backups of our own, no restore drill | [Rollback and DR](deployment-rollback-dr.md) |
+| Backups and DR | 🟡 One backup taken by hand and restored for real, in the move to TiDB Cloud; no scheduled backups yet | [Rollback and DR](deployment-rollback-dr.md) |
 | Security in the pipeline | 🟡 Secrets kept out of Git and images; no dependency or image scan yet | [Security](deployment-security.md) |
 | Infrastructure as code | 🟡 Compose and Dockerfiles are code; the Render and Vercel settings live only in their dashboards | |
 | Versioned releases | ✅ for Android: a tag `android-v*` builds and publishes a signed release | [`.github/workflows/android.yml`](../../.github/workflows/android.yml) |
@@ -139,7 +139,7 @@ is the kind of judgement the demo is really about.
 > and reviewed. Configuration is all environment variables, documented in the README; the API shuts down
 > gracefully; Vercel and Render keep earlier deploys; and feature switches can turn a tab off without a deploy.
 >
-> Where it falls short, and what I would fix first: we have no backups of our own, nobody is alerted when
+> Where it falls short, and what I would fix first: there are no scheduled backups, nobody is alerted when
 > the site is down, preview deployments share production data, and the image we test is not the image we
 > deploy. Each of these has a small, well-known fix."
 

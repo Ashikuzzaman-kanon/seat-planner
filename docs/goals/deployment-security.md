@@ -36,7 +36,7 @@ Think of it as layers. An attacker has to get through all of them; each one you 
 | **Transport** | Data on the wire | HTTPS everywhere (TLS), HSTS so browsers never fall back to HTTP, TLS to the database with certificate checks |
 | **Network** | What can be reached at all | Only the entry point is public; databases private or IP-restricted; firewalls |
 | **The running app** | Requests themselves | Authentication, authorization (permissions), input validation, CORS allow-list, rate limits, bot checks, security headers, no stack traces to users |
-| **People and access** | Accounts on GitHub, Vercel, Render, Aiven | Two-factor sign-in, fewest people with production access, separate accounts, no shared passwords |
+| **People and access** | Accounts on GitHub, Vercel, Render, TiDB Cloud | Two-factor sign-in, fewest people with production access, separate accounts, no shared passwords |
 | **Data** | What is stored | Hashed passwords, encryption at rest (managed DBs do this), backups, separate test data |
 | **Detection** | Knowing something happened | Audit trail, logs, alerts (see [Monitoring and logging](deployment-monitoring-logging.md)) |
 
@@ -89,17 +89,19 @@ attacker the framework; better hidden). In the CORS test, the first answer carri
 - *(checked)* The web app redirects HTTP to HTTPS (`308`) and sends **HSTS** with a two-year `max-age`
   (Vercel does this). The API is HTTPS-only on Render.
 - Self-hosted, Caddy gets and renews a certificate automatically ([`Caddyfile`](../../Caddyfile)).
-- The connection to Aiven MySQL is encrypted (`DB_SSL=true`). **But** the certificate is not verified by
-  default, because no CA file is shipped
-  ([`backend/src/config/database.js`](../../backend/src/config/database.js), lines 5-9): encrypted, but a
-  machine in the middle could pose as the database. The fix is to ship Aiven's CA certificate and set
-  `DB_SSL_REJECT_UNAUTHORIZED=true`.
+- *(checked)* The connection to the database (TiDB Cloud) is encrypted (`DB_SSL=true`) **and** its
+  certificate is verified (`DB_SSL_REJECT_UNAUTHORIZED=true`, read in
+  [`backend/src/config/database.js`](../../backend/src/config/database.js)). TiDB Cloud's certificate comes
+  from Let's Encrypt, which Node already trusts, so no CA file has to be shipped. On the earlier host,
+  Aiven, the check was off: its certificate comes from Aiven's own CA, which Node does not trust without
+  that file, so the connection was encrypted but a machine in the middle could have posed as the database.
 
 **Network**
 
 - Self-hosted: only Caddy is published; MySQL is not reachable from outside and MongoDB only from the
   machine itself ([`docker-compose.yml`](../../docker-compose.yml)).
-- In production the database is a managed service reached over TLS with a password.
+- In production the database is a managed service reached over TLS with a password. Its public endpoint
+  accepts connections from any address, because Render's free plan has no fixed outgoing address.
 
 **The running app**
 
@@ -136,7 +138,7 @@ attacker the framework; better hidden). In the CORS test, the first answer carri
 | Gap | Why it matters | The fix |
 |---|---|---|
 | Vercel **preview deployments use the production API and data** | Anyone testing a branch works on real data | A separate staging API and database for previews |
-| Database certificate not verified | Encrypted, but open to impersonation | Ship the CA, set `DB_SSL_REJECT_UNAUTHORIZED=true` |
+| The database accepts connections from any address | Only TLS and the password stand between the internet and the data | Limit TiDB Cloud's IP access list to the outgoing addresses Render publishes for its region |
 | API has no security headers (`X-Powered-By: Express` is visible) | Small, but free to fix | `app.disable("x-powered-by")` and the `helmet` middleware |
 | No dependency or image scan in CI | Known flaws arrive unnoticed | Dependabot, plus `npm audit --audit-level=high` or Trivy as a CI step |
 | `ci.yml` does not set `permissions:` | The CI token gets the repository default | `permissions: { contents: read }` at the top, as `android.yml` already does for its job |
@@ -175,7 +177,8 @@ attacker the framework; better hidden). In the CORS test, the first answer carri
 > show stack traces in production; and sensitive actions go to an audit trail.
 >
 > And I would be upfront about what is missing: preview deployments share production data, the database
-> certificate is not verified, and nothing scans dependencies automatically. Each has a small, known fix."
+> accepts connections from any address, protected only by TLS and its password, and nothing scans
+> dependencies automatically. Each has a small, known fix."
 
 ### Questions you may be asked
 

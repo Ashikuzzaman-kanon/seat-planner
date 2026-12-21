@@ -235,7 +235,7 @@ security_opt: ["no-new-privileges:true"]  # no process inside can gain more righ
 
 - Over the **memory** limit: the container is killed (137, `OOMKilled`). Over the **CPU** limit: it only slows down.
 - Tell Node its heap size, and rotate logs.
-- The production MySQL pool is capped at 3 connections: the free plan allows only a few.
+- The production database pool is capped to what the database accepts: 3 on the old free host, 10 now.
 
 ```powershell
 # a container limited to half a CPU, running an endless loop as fast as it can

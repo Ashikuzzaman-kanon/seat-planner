@@ -142,18 +142,35 @@ cd .. ; Remove-Item -Recurse -Force revert-demo
 
 **A real small disaster**
 
-Aiven powered off the free MySQL database after a period without use. The API's logs showed
-`getaddrinfo ENOTFOUND` (the database's name no longer resolved) and every request failed. Recovery: power
-the database on in Aiven's console, then redeploy the API on Render. Data was intact. Lessons: free tiers can
-be switched off, and an external uptime check would have noticed first
+Aiven, the database's host at the time, powered off the free MySQL database after a period without use.
+The API's logs showed `getaddrinfo ENOTFOUND` (the database's name no longer resolved) and every request
+failed. Recovery: power the database on in Aiven's console, then redeploy the API on Render. Data was
+intact. Lessons: free tiers can be switched off, and an external uptime check would have noticed first
 (see [Monitoring and logging](deployment-monitoring-logging.md)).
+
+**A real bigger one: the free plan was retired**
+
+On 21 December 2026 Aiven retired its free MySQL plan: the remaining free databases were powered off, and
+their data and backups deleted that day. The runbook below was carried out for real:
+
+1. Powered the database on once more and took a full `mysqldump`: 68 tables, 112,236 rows, 18.7 MB.
+2. Proved the backup by restoring it into a local MySQL (16 seconds) and comparing every table's row count
+   with the live database.
+3. Created a free TiDB Cloud instance, which speaks MySQL, with the database set to compare text without
+   regard to case as MySQL does. Loaded the dump (77 seconds) and compared the counts again.
+4. Changed the API's `DB_*` settings on Render, redeployed, and checked the API was connected and writing.
+
+About 40 minutes from the backup to the site being live again. At most the few minutes between the backup
+and the old database being switched off were lost. Lessons: a free plan can disappear entirely, not just
+pause; a backup counts only once a restore of it has been checked; and "MySQL-compatible" is not
+"identical" (TiDB compares text case-sensitively unless the database is created otherwise).
 
 **The gaps, honestly**
 
 | Gap | Risk | What to add |
 |---|---|---|
-| **No backups of our own** | If the Aiven service or account is lost, so is the data. What a free managed plan keeps, and for how long, must be checked, not assumed. | A scheduled job (for example a nightly GitHub Actions workflow) running `mysqldump` and storing the file privately, plus `mongodump` for the audit log |
-| **No restore ever tested** | Unknown whether a backup would work, or how long it takes | A restore drill into a scratch database; write down the time it took |
+| **No scheduled backups** | One backup was taken by hand, on the day the old free plan was retired. Anything since lives only in TiDB Cloud, and what its free plan keeps, and for how long, must be checked, not assumed. | A scheduled job (for example a nightly GitHub Actions workflow) running `mysqldump` and storing the file privately, plus `mongodump` for the audit log |
+| **Restore tested once** | It worked (16 seconds locally, 77 into TiDB Cloud), but by hand and only once | A timed restore drill on a schedule, into a scratch database |
 | **No written RPO / RTO** | Nobody knows what "recovered" means | A sensible start for this project: RPO 24 hours, RTO 2 hours |
 | **No runbook** | Recovery depends on memory | The steps below, kept in the repository |
 | **Settings live only in dashboards** | Render and Vercel settings would have to be re-entered by hand | A `render.yaml` blueprint; the variable list is already in the README |
@@ -161,9 +178,12 @@ be switched off, and an external uptime check would have noticed first
 A first runbook, *"the production database is lost"*:
 
 1. Turn on maintenance: switch off the affected tabs with feature switches, or stop the Render service.
-2. Create a new MySQL service (Aiven, or any MySQL 8 with TLS).
-3. Restore the latest dump into it (`mysql ... < backup.sql`).
-4. On Render, change `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`; redeploy (pending migrations run on start).
+2. Create a new MySQL-compatible database with TLS. Production now uses TiDB Cloud; there, create the
+   database with `utf8mb4_0900_ai_ci` so text compares as it does on MySQL.
+3. Restore the latest dump into it (`mysql ... < backup.sql`), then compare row counts table by table with
+   the source.
+4. On Render, change `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS`, `DB_NAME`; redeploy (pending migrations
+   run on start).
 5. Check `/api/v1/health`, sign in, open a booking; then switch the tabs back on.
 6. Write down what was lost (the time between the backup and the failure) and how long it took.
 
@@ -203,10 +223,12 @@ A first runbook, *"the production database is lost"*:
 > broken tab off in seconds without deploying, and background jobs survive a crash because they are stored
 > with a lease.
 >
-> For DR the honest answer is: we have no backups of our own yet. I practised the procedure, dump, drop,
-> restore, on a test MySQL in Docker, and the next step is a nightly dump job and one timed restore drill.
-> We had a small real incident when Aiven switched off the free database; recovery was to power it on and
-> redeploy."
+> For DR we went through a real one. On 21 December 2026 our database host retired its free MySQL plan and
+> deleted what was left on it. I took a full dump, proved it by restoring it locally and comparing every
+> table, loaded it into TiDB Cloud and switched the API over: about 40 minutes from backup to live. Before
+> that I had practised the procedure, dump, drop, restore, on a test MySQL in Docker, and we had a smaller
+> incident when the free database was switched off for inactivity. What is still missing is a nightly dump
+> job, so the next time does not depend on catching it in time."
 
 ### Questions you may be asked
 
