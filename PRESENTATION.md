@@ -44,7 +44,7 @@ Browser
          │  /api/* proxied to ▼
          └─▶ Render  (Express API in Docker)   ← the backend/business logic
                 │  TLS ▼
-                └─▶ Aiven  (managed MySQL)      ← the database
+                └─▶ TiDB Cloud  (managed, MySQL-compatible)  ← the database
 ```
 
 Locally, the same app runs as **4 Docker containers** via one file: [docker-compose.yml](docker-compose.yml)
@@ -90,9 +90,9 @@ docker compose logs backend   # view a container's logs
 **One-line pitch:** *"It's live on the internet on a completely free stack, and every time I push code to GitHub it redeploys automatically."*
 
 ### 🔑 Terms
-- **Cloud deployment** — running the app on someone else's servers (Vercel/Render/Aiven) instead of your own machine.
+- **Cloud deployment** — running the app on someone else's servers (Vercel/Render/TiDB Cloud) instead of your own machine.
 - **CI/CD** — *Continuous Integration / Continuous Deployment*: code changes are automatically built and shipped. Here: `git push` → auto-deploy.
-- **Managed database** — a database someone else hosts, backs up, and maintains for you (Aiven).
+- **Managed database** — a database someone else hosts, backs up, and maintains for you (TiDB Cloud, which speaks MySQL).
 - **Reverse proxy** — a "traffic director" in front of your services that routes each request to the right one and handles HTTPS.
 - **Cold start** — a free server "sleeps" when idle; the first request after waking is slow (~50s), then fast.
 - **Same-origin / proxy** — the browser only talks to the Vercel domain; Vercel quietly forwards `/api` calls to the backend, so there are no cross-site (**CORS**) problems.
@@ -104,7 +104,7 @@ docker compose logs backend   # view a container's logs
 | [frontend/next.config.mjs](frontend/next.config.mjs) | The **rewrite** rule that proxies `/api` → the backend (keeps everything same-origin). |
 | **Render dashboard** | The backend service, its logs, and the env variables. |
 | **Vercel dashboard** | The frontend deployments list — show auto-deploy on push. |
-| **Aiven dashboard** | The managed MySQL database. |
+| **TiDB Cloud console** | The managed database (MySQL-compatible) and its use of the free monthly allowance. |
 
 ### 🖥️ Live demo
 ```bash

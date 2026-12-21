@@ -80,6 +80,12 @@ const changeDetails = asyncHandler(async (req, res) => {
   res.json({ plan: await seatPlanService.changeDetails({ ...actor(req), id: req.params.id, data: req.body }) });
 });
 
+/** A train's plans copied to another: { train, status, results } — each coach copied, or why not. */
+const copyTrain = asyncHandler(async (req, res) => {
+  const { fromTrainNameId, toTrainNameId, coaches, submit } = req.body;
+  res.json(await seatPlanService.copyTrain({ ...actor(req), fromTrainNameId, toTrainNameId, coaches, submit: submit === true || submit === "true" }));
+});
+
 const replace = asyncHandler(async (req, res) => {
   const { plan, templateId } = await seatPlanService.replaceWith({
     ...actor(req),
@@ -96,6 +102,7 @@ module.exports = {
   restore,
   changeDetails,
   replace,
+  copyTrain,
   getPlan,
   createPlan,
   updatePlan,

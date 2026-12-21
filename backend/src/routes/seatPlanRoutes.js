@@ -12,6 +12,7 @@ const {
   templateRules,
   detailsRules,
   replaceRules,
+  copyTrainRules,
 } = require("../validators/seatPlanValidators");
 const { PERMISSIONS } = require("../constants/permissions");
 
@@ -29,6 +30,9 @@ router.delete("/:id", requirePermission(PERMISSIONS.PLAN_DELETE), idRule, valida
 // Templates: plans moved there (one or several), and back again.
 router.post("/templates", requirePermission(PERMISSIONS.PLAN_UPDATE), templateRules, validate, ctrl.moveToTemplates);
 router.post("/:id/restore", requirePermission(PERMISSIONS.PLAN_UPDATE), idRule, validate, ctrl.restore);
+
+// A train's plans copied to another train: a new plan for each coach chosen.
+router.post("/copy-train", requirePermission(PERMISSIONS.PLAN_CREATE), copyTrainRules, validate, ctrl.copyTrain);
 
 // When a new plan clashes with this one: change this one's train or coach,
 // or replace its layout (through approval, keeping the old as a template).
