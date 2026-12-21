@@ -79,4 +79,5 @@ export const PERMISSIONS = {
   SUBSCRIPTION_MANAGE: "subscription:manage",
   SUBSCRIPTION_APPROVE: "subscription:approve",
   SUBSCRIPTION_VERSIONS: "subscription:versions",
+  SUBSCRIPTION_USAGE: "subscription:usage",
 };

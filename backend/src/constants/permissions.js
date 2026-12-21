@@ -103,6 +103,7 @@ const PERMISSIONS = Object.freeze({
   SUBSCRIPTION_MANAGE: "subscription:manage",
   SUBSCRIPTION_APPROVE: "subscription:approve",
   SUBSCRIPTION_VERSIONS: "subscription:versions",
+  SUBSCRIPTION_USAGE: "subscription:usage",
 });
 
 /**
@@ -520,6 +521,15 @@ const PERMISSION_CATALOGUE = Object.freeze([
       "Look after each subscription's app: which versions of it each platform accepts (whether one must be " +
       "sent, the oldest allowed, single versions turned away), the link subscribers get it from, and notices " +
       "to subscribers about a new version or one going away.",
+  },
+  {
+    key: PERMISSIONS.SUBSCRIPTION_USAGE,
+    group: "Subscriptions",
+    label: "See app usage",
+    description:
+      "See how subscribers use their apps, on the Usage tab: booking runs and how they ended, scans, seat plans " +
+      "and seat maps, errors, app versions, uploads turned away, and each account's and device's own activity, " +
+      "with names.",
   },
 ]);
 

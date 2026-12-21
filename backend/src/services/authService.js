@@ -1,6 +1,7 @@
 const bcrypt = require("bcryptjs");
 const { User, Role, UserRole } = require("../models");
 const ApiError = require("../utils/ApiError");
+const { OUTCOME: LOGIN, markRefusal } = require("../utils/usageLogins");
 const env = require("../config/env");
 const {
   signAccessToken,
@@ -291,7 +292,8 @@ function checkCredentials({ email, password }, { purpose = "sign-in", detail = {
 
     // The caller is told only "invalid credentials" either way; the log says
     // which, because telling a typo from someone guessing is what it is for.
-    const refuse = async (reason, error) => {
+    // `code` is the same, for counting sign-ins from the tool (utils/usageLogins).
+    const refuse = async (reason, error, code) => {
       await audit.record({
         action: AUDIT_ACTIONS.AUTH_LOGIN_FAILED,
         actor: who(user, typed),
@@ -300,24 +302,25 @@ function checkCredentials({ email, password }, { purpose = "sign-in", detail = {
         outcome: "failure",
         message: `${purpose} refused: ${reason}`,
       });
-      throw error;
+      throw markRefusal(error, code, user?.id ?? null);
     };
 
     if (!user) {
       await bcrypt.compare(password, NOBODYS_HASH);
-      return refuse("no account with that email", ApiError.unauthorized("Invalid credentials"));
+      return refuse("no account with that email", ApiError.unauthorized("Invalid credentials"), LOGIN.NO_ACCOUNT);
     }
 
     const now = new Date();
     if (user.lockedUntil && user.lockedUntil > now) {
-      return refuse("paused after wrong passwords", paused(user.lockedUntil, now));
+      return refuse("paused after wrong passwords", paused(user.lockedUntil, now), LOGIN.PAUSED);
     }
 
     if (!(await user.verifyPassword(password))) {
       const lockedUntil = await noteWrongPassword(user, now);
       return refuse(
         "wrong password",
-        lockedUntil ? paused(lockedUntil, now) : ApiError.unauthorized("Invalid credentials")
+        lockedUntil ? paused(lockedUntil, now) : ApiError.unauthorized("Invalid credentials"),
+        LOGIN.WRONG_PASSWORD
       );
     }
 
@@ -328,11 +331,11 @@ function checkCredentials({ email, password }, { purpose = "sign-in", detail = {
     // Only after the password: whether an account is restricted is told to
     // whoever holds it, not to anyone who types its address.
     if (user.restrictedAt) {
-      return refuse("account restricted", ApiError.forbidden(RESTRICTED));
+      return refuse("account restricted", ApiError.forbidden(RESTRICTED), LOGIN.RESTRICTED);
     }
 
     if (!user.isVerified) {
-      return refuse("email not verified yet", ApiError.forbidden("Please verify your email before logging in"));
+      return refuse("email not verified yet", ApiError.forbidden("Please verify your email before logging in"), LOGIN.UNVERIFIED);
     }
     return user;
   });

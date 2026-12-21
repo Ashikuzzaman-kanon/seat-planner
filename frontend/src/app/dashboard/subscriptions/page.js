@@ -12,6 +12,7 @@ import RequestsQueue from "@/components/subscriptions/RequestsQueue";
 import Subscribers from "@/components/subscriptions/Subscribers";
 import Platforms from "@/components/subscriptions/Platforms";
 import Versions from "@/components/subscriptions/Versions";
+import Usage from "@/components/subscriptions/Usage";
 import {
   fetchMyDevices,
   fetchMySubscriptions,
@@ -26,7 +27,8 @@ import "@/components/subscriptions/subscriptions.css";
  *
  * Everyone signed in sees what there is and where they stand with each. The
  * two reviewer tabs — who is waiting, and who is subscribed — the manager's
- * tab for platforms, and the tab for which app versions may check appear only
+ * tab for platforms, the tab for which app versions may check, and the Usage
+ * tab — how subscribers' apps are used, and whose apps record it — appear only
  * for someone who can act on them; with none of those permissions there are
  * no tabs at all, just the list.
  *
@@ -40,6 +42,7 @@ export default function SubscriptionsPage() {
   const canManage = hasPermission(PERMISSIONS.SUBSCRIPTION_MANAGE);
   const canReview = hasPermission(PERMISSIONS.SUBSCRIPTION_APPROVE);
   const canVersions = hasPermission(PERMISSIONS.SUBSCRIPTION_VERSIONS);
+  const canUsage = hasPermission(PERMISSIONS.SUBSCRIPTION_USAGE);
   const staff = canManage || canReview;
 
   const [tab, setTab] = useState("subscriptions");
@@ -93,10 +96,11 @@ export default function SubscriptionsPage() {
     if (
       (canReview && ["requests", "subscribers"].includes(wanted)) ||
       (canManage && wanted === "platforms") ||
-      (canVersions && wanted === "versions")
+      (canVersions && wanted === "versions") ||
+      ((canUsage || canManage) && wanted === "usage")
     )
       setTab(wanted);
-  }, [canReview, canManage, canVersions]);
+  }, [canReview, canManage, canVersions, canUsage]);
 
   // Staff are sent the switched-off platforms too; only the others can be asked for.
   const askable = offered.platforms.filter((p) => p.isActive);
@@ -106,6 +110,7 @@ export default function SubscriptionsPage() {
     canReview && { key: "subscribers", label: "Subscribers", icon: "pi pi-users" },
     canManage && { key: "platforms", label: "Platforms", icon: "pi pi-desktop" },
     canVersions && { key: "versions", label: "Versions", icon: "pi pi-tag" },
+    (canUsage || canManage) && { key: "usage", label: "Usage", icon: "pi pi-chart-bar" },
   ].filter(Boolean);
 
   const show = (next, { subscriptionId = null } = {}) => {
@@ -180,6 +185,14 @@ export default function SubscriptionsPage() {
         <Platforms platforms={offered.platforms} onChanged={load} notify={notify} />
       ) : tab === "versions" && canVersions ? (
         <Versions subscriptions={subscriptions} chosenId={versionsOf} onChoose={showVersionsOf} notify={notify} />
+      ) : tab === "usage" && (canUsage || canManage) ? (
+        <Usage
+          canManage={canManage}
+          canSee={canUsage}
+          subscriptions={subscriptions}
+          platforms={offered.platforms}
+          notify={notify}
+        />
       ) : (
         <SubscriptionList
           subscriptions={subscriptions}

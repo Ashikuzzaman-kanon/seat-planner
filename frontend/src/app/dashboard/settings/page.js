@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InputNumber } from "primereact/inputnumber";
 import { InputText } from "primereact/inputtext";
 import { InputSwitch } from "primereact/inputswitch";
+import { Dropdown } from "primereact/dropdown";
 import { Button } from "primereact/button";
 import { Tag } from "primereact/tag";
 import { Toast } from "primereact/toast";
@@ -59,10 +60,11 @@ export default function SettingsPage() {
       const updated = await updateSetting(setting.key, drafts[setting.key]);
       setSettings((prev) => prev.map((s) => (s.key === updated.key ? updated : s)));
       setDrafts((prev) => ({ ...prev, [updated.key]: updated.value }));
+      const shown = updated.options?.find((o) => o.value === updated.value)?.label ?? updated.value;
       toast.current?.show({
         severity: "success",
         summary: "Saved",
-        detail: `${updated.label} is now ${updated.value}`,
+        detail: `${updated.label} is now ${shown}`,
       });
     } catch (err) {
       toast.current?.show({ severity: "error", summary: "Save failed", detail: err.message });
@@ -95,6 +97,20 @@ export default function SettingsPage() {
           // The input inside sizes itself from its own `size` attribute and
           // spilled past the 10rem wrapper, over the Save button beside it.
           inputStyle={{ width: "100%", minWidth: 0 }}
+        />
+      );
+    }
+    // A choice from a fixed list, such as whose app usage is recorded.
+    if (setting.options) {
+      return (
+        <Dropdown
+          value={value}
+          options={setting.options}
+          optionLabel="label"
+          optionValue="value"
+          disabled={disabled}
+          onChange={(e) => onChange(e.value)}
+          style={{ width: "22rem", maxWidth: "100%" }}
         />
       );
     }
@@ -154,7 +170,7 @@ export default function SettingsPage() {
                   <div style={{ fontSize: "0.75rem", color: "#9ca3af", marginTop: "0.25rem" }}>
                     <code>{setting.key}</code>
                     {setting.min !== undefined && ` · range ${setting.min}–${setting.max}`}
-                    {` · default ${setting.default}`}
+                    {` · default ${setting.options?.find((o) => o.value === setting.default)?.label ?? setting.default}`}
                   </div>
                 </div>
 

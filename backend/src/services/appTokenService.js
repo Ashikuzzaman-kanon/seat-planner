@@ -3,6 +3,7 @@ const { Op } = require("sequelize");
 const { AppToken, User } = require("../models");
 const ApiError = require("../utils/ApiError");
 const rules = require("../utils/subscriptionDevices");
+const { OUTCOME: LOGIN, markRefusal } = require("../utils/usageLogins");
 const settings = require("./settingService");
 
 /**
@@ -62,11 +63,17 @@ async function issue(user, sent, now = new Date()) {
  */
 async function resolve(raw, now = new Date()) {
   const record = raw?.startsWith(PREFIX) ? await AppToken.findOne({ where: { tokenHash: hash(raw) } }) : null;
-  if (!record || record.revokedAt || record.expiresAt <= now) throw ApiError.unauthorized(SIGN_IN_AGAIN);
+  // Marked for counting sign-ins from the tool (utils/usageLogins): a token that ran out still names its account.
+  const device = record ? { deviceId: record.deviceId, platform: record.platformValue } : null;
+  if (!record || record.revokedAt || record.expiresAt <= now) {
+    throw markRefusal(ApiError.unauthorized(SIGN_IN_AGAIN), LOGIN.TOKEN_INVALID, record?.userId ?? null, device);
+  }
 
   const user = await User.findByPk(record.userId);
-  if (!user) throw ApiError.unauthorized(SIGN_IN_AGAIN);
-  if (user.restrictedAt) throw ApiError.forbidden("This account is restricted. Contact an administrator.");
+  if (!user) throw markRefusal(ApiError.unauthorized(SIGN_IN_AGAIN), LOGIN.TOKEN_INVALID, null, device);
+  if (user.restrictedAt) {
+    throw markRefusal(ApiError.forbidden("This account is restricted. Contact an administrator."), LOGIN.RESTRICTED, user.id, device);
+  }
 
   await record.update({ lastUsedAt: now });
   return { user, device: { deviceId: record.deviceId, platform: record.platformValue }, expiresAt: record.expiresAt };

@@ -9,6 +9,7 @@ const {
 } = require("../models");
 const { SUBSCRIPTION_STATUS: STATUS } = require("../models/UserSubscription");
 const ApiError = require("../utils/ApiError");
+const { OUTCOME: LOGIN, markRefusal } = require("../utils/usageLogins");
 const { AUDIT_ACTIONS } = require("../constants/auditActions");
 const rules = require("../utils/subscriptionDevices");
 const { VERSION_REFUSAL, cleanVersion, sentAVersion, compareVersions, judgeVersion } = require("../utils/appVersion");
@@ -77,7 +78,7 @@ async function gate(sent, { email, action = AUDIT_ACTIONS.SUBSCRIPTION_CHECK } =
     outcome: "failure",
     message: `${action === AUDIT_ACTIONS.SUBSCRIPTION_CHECK ? "subscription check" : "seat plans"} refused before the password was checked: ${WORDS[VERSION_REFUSAL.INVALID]}`,
   });
-  throw ApiError.badRequest(INVALID);
+  throw markRefusal(ApiError.badRequest(INVALID), LOGIN.BAD_VERSION);
 }
 
 const WITH_BLOCKS = { model: SubscriptionVersionBlock, as: "blocks" };

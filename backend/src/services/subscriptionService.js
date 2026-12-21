@@ -5,7 +5,7 @@ const ApiError = require("../utils/ApiError");
 const { AUDIT_ACTIONS } = require("../constants/auditActions");
 const { PERMISSIONS } = require("../constants/permissions");
 const { resolvePeriod, lastDayOf, expiryOf } = require("../utils/subscriptionPeriod");
-const { cleanLimits, describeLimits, overlayLimits } = require("../utils/subscriptionDevices");
+const { cleanLimits, describeLimits, overlayLimits, REASON } = require("../utils/subscriptionDevices");
 const { todayInDhaka, addDays } = require("../utils/dhakaTime");
 const settings = require("./settingService");
 const audit = require("./auditService");
@@ -890,6 +890,15 @@ async function pendingCount() {
  * `noteCheck`) — a device's hundredth check as much as its first.
  */
 async function validityFor(user, sent = {}, now = new Date()) {
+  return (await validityWithReason(user, sent, now)).answer;
+}
+
+/**
+ * `validityFor`, and — for counting sign-ins from the tool — why the device
+ * was not let in when nothing is valid: the device's reason, the app's
+ * version, or none running (null when something is valid).
+ */
+async function validityWithReason(user, sent = {}, now = new Date()) {
   const { subscriptions, verdict } = await standingOn(user, sent, now);
   const onVersion = {};
   const answer = subscriptions.map((s) => {
@@ -899,7 +908,9 @@ async function validityFor(user, sent = {}, now = new Date()) {
     return { code: s.code, valid: false, message: versions.MESSAGE[refusal] };
   });
   await devices.noteCheck(user, sent, verdict, answer.filter((a) => a.valid).map((a) => a.code), onVersion);
-  return answer;
+  const letIn = answer.some((a) => a.valid);
+  const reason = letIn ? null : verdict.reason || (Object.keys(onVersion).length ? REASON.APP_VERSION : REASON.NO_SUBSCRIPTION);
+  return { answer, reason };
 }
 
 /**
@@ -1002,6 +1013,7 @@ module.exports = {
   mine,
   pendingCount,
   validityFor,
+  validityWithReason,
   standingOn,
   sweep,
 };

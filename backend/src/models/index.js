@@ -58,6 +58,13 @@ const AllocationClass = require("./AllocationClass");
 const AllocationUpload = require("./AllocationUpload");
 const PublicVisit = require("./PublicVisit");
 const PublicVisitDay = require("./PublicVisitDay");
+const UsageEvent = require("./UsageEvent");
+const UsageRun = require("./UsageRun");
+const UsageDay = require("./UsageDay");
+const UsageUpload = require("./UsageUpload");
+const UsageAccount = require("./UsageAccount");
+const UsageLogin = require("./UsageLogin");
+const UsageLoginDay = require("./UsageLoginDay");
 const demoCapture = require("../utils/demoCapture");
 
 const models = {
@@ -120,6 +127,13 @@ const models = {
   AllocationUpload,
   PublicVisit,
   PublicVisitDay,
+  UsageEvent,
+  UsageRun,
+  UsageDay,
+  UsageUpload,
+  UsageAccount,
+  UsageLogin,
+  UsageLoginDay,
 };
 
 // Wire up associations for any model that declares them.

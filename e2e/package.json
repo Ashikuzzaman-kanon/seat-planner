@@ -14,6 +14,7 @@
     "plan-templates": "node plan-templates-ui.js",
     "railway-sync": "node railway-sync-ui.js",
     "features": "node feature-switches-ui.js",
+    "usage": "node usage-ui.js",
     "allocation": "node allocation-ui.js",
     "public": "node public-ui.js",
     "requests": "node requests-ui.js",

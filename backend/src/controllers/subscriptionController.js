@@ -7,6 +7,10 @@ const versions = require("../services/appVersionService");
 const feed = require("../services/seatPlanFeedService");
 const appTokens = require("../services/appTokenService");
 const notices = require("../services/appNoticeService");
+const usage = require("../services/usageService");
+const usageReport = require("../services/usageReportService");
+const logins = require("../services/usageLoginService");
+const { VIA } = require("../utils/usageLogins");
 const audit = require("../services/auditService");
 const { AUDIT_ACTIONS } = require("../constants/auditActions");
 
@@ -63,7 +67,13 @@ async function signedIn(req, { purpose, action }) {
       throw err;
     }
     const sent = { ...found.device, version: req.body.version, via: "token" };
-    sent.version = await versions.gate(sent, { email: found.user.email, action });
+    try {
+      sent.version = await versions.gate(sent, { email: found.user.email, action });
+    } catch (err) {
+      // The token said who and from where: the refusal is counted against them.
+      if (err.signIn) Object.assign(err.signIn, { userId: found.user.id, sent });
+      throw err;
+    }
     return { user: found.user, sent, viaToken: true };
   }
 
@@ -73,11 +83,27 @@ async function signedIn(req, { purpose, action }) {
   return { user, sent, viaToken: false };
 }
 
+/**
+ * Each call is also counted as a sign-in from the tool, let in or not and why
+ * (usageLoginService) — for the Usage tab, whatever the recording setting.
+ */
 const check = asyncHandler(async (req, res) => {
-  const { user, sent, viaToken } = await signedIn(req, { purpose: "subscription check", action: AUDIT_ACTIONS.SUBSCRIPTION_CHECK });
+  const via = appTokens.bearerOf(req) ? VIA.TOKEN : VIA.PASSWORD;
+  let signed;
+  try {
+    signed = await signedIn(req, { purpose: "subscription check", action: AUDIT_ACTIONS.SUBSCRIPTION_CHECK });
+  } catch (error) {
+    await logins.refused({ error, via, sent: error.signIn?.sent || req.body, email: req.body?.email });
+    throw error;
+  }
+  const { user, sent, viaToken } = signed;
+  const validity = await subscriptions.validityWithReason(user, sent);
+  await logins.answered({ user, via, sent, answer: validity.answer, reason: validity.reason });
   const answer = {
     user: { name: user.fullName, email: user.email },
-    subscriptions: await subscriptions.validityFor(user, sent),
+    subscriptions: validity.answer,
+    // Whether the app records its usage, and how it sends it — the server's choice alone.
+    usage: await usage.blockFor(user),
   };
   // Signed in with the password from a named device: a token for next time.
   if (!viaToken) {
@@ -99,6 +125,61 @@ const seatPlans = asyncHandler(async (req, res) => {
   const answer = await feed.forSubscriber(user, sent, { train: req.body.train, className: req.body.class, coach: req.body.coach });
   res.set("Cache-Control", "no-store");
   res.json(answer);
+});
+
+/**
+ * A batch of what a subscriber's app did, signed in with the app's token —
+ * stored when the account is recorded (usageService `receive`).
+ */
+const usageUpload = asyncHandler(async (req, res) => {
+  const bytes = Number.parseInt(req.get("content-length"), 10);
+  const answer = await usage.receive({ bearer: appTokens.bearerOf(req), body: req.body, bytes: Number.isNaN(bytes) ? null : bytes });
+  res.set("Cache-Control", "no-store");
+  res.json(answer);
+});
+
+/* ---------------- Whose app usage is recorded ---------------- */
+
+const usageRecording = asyncHandler(async (_req, res) => {
+  res.json(await usage.recording());
+});
+
+const setUsageRecording = asyncHandler(async (req, res) => {
+  res.json(await usage.setMode(req.body.mode, actor(req)));
+});
+
+const addUsageAccount = asyncHandler(async (req, res) => {
+  res.status(201).json(await usage.addAccount(req.body.userId, actor(req)));
+});
+
+const removeUsageAccount = asyncHandler(async (req, res) => {
+  res.json(await usage.removeAccount(req.params.userId));
+});
+
+const usageCandidates = asyncHandler(async (req, res) => {
+  res.json(await usageReport.candidates(req.query.search));
+});
+
+/* ---------------- The Usage tab ---------------- */
+
+const usageOverview = asyncHandler(async (req, res) => {
+  res.json(await usageReport.overview(req.query));
+});
+
+const usageDevices = asyncHandler(async (req, res) => {
+  res.json(await usageReport.devices(req.query));
+});
+
+const usageRuns = asyncHandler(async (req, res) => {
+  res.json(await usageReport.runs(req.query));
+});
+
+const usageRun = asyncHandler(async (req, res) => {
+  res.json(await usageReport.run(req.params.id));
+});
+
+const usageEvents = asyncHandler(async (req, res) => {
+  res.json(await usageReport.events(req.query));
 });
 
 // Whoever sets version rules picks from every subscription too, closed ones included.
@@ -231,6 +312,17 @@ const unblockVersion = asyncHandler(async (req, res) => {
 module.exports = {
   check,
   seatPlans,
+  usageUpload,
+  usageRecording,
+  setUsageRecording,
+  addUsageAccount,
+  removeUsageAccount,
+  usageCandidates,
+  usageOverview,
+  usageDevices,
+  usageRuns,
+  usageRun,
+  usageEvents,
   list,
   mine,
   create,

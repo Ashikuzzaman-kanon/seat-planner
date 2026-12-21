@@ -1,0 +1,537 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://seat-planner-api.onrender.com/schemas/usage-batch-v1.json",
+  "title": "BR Ticket Helper usage batch (schema 1)",
+  "description": "The body of POST /api/v1/subscriptions/usage. See design/usage-api.md. Unknown fields are allowed everywhere (newer apps may add optional fields); unknown event types are allowed with any object as data (store them, do not reject).",
+  "type": "object",
+  "required": ["schema", "batch", "sentAt", "tz", "deviceId", "platform", "installId", "events"],
+  "properties": {
+    "schema": { "const": 1 },
+    "batch": { "$ref": "#/definitions/uuid" },
+    "sentAt": { "$ref": "#/definitions/epochMs" },
+    "tz": { "type": "integer", "minimum": -720, "maximum": 840 },
+    "deviceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "platform": { "enum": ["windows", "android"] },
+    "installId": { "$ref": "#/definitions/uuid" },
+    "dropped": { "$ref": "#/definitions/count" },
+    "client": {
+      "type": "object",
+      "properties": {
+        "os": { "$ref": "#/definitions/text200" },
+        "model": { "$ref": "#/definitions/text200" },
+        "engine": { "$ref": "#/definitions/text200" }
+      }
+    },
+    "events": { "type": "array", "minItems": 1, "maxItems": 500, "items": { "$ref": "#/definitions/event" } }
+  },
+
+  "definitions": {
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
+    "epochMs": { "type": "integer", "minimum": 1577836800000, "maximum": 4102444800000 },
+    "count": { "type": "integer", "minimum": 0 },
+    "durationMs": { "type": ["integer", "null"], "minimum": 0 },
+    "text200": { "type": "string", "maxLength": 200 },
+    "isoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+    "clock": { "type": ["string", "null"], "pattern": "^\\d{2}:\\d{2}(:\\d{2})?(\\+\\d)?$" },
+    "station": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "trainNo": { "type": ["string", "null"], "pattern": "^\\d{1,5}$" },
+    "classCode": { "type": ["string", "null"], "pattern": "^[A-Z_]{2,20}$" },
+    "seatCode": { "type": "string", "pattern": "^[A-Z0-9_]{1,8}-[0-9A-Z]{1,4}$" },
+    "phase": { "enum": ["armed", "search", "results", "retry", "hold", "book", "seats", "continue", "idle"] },
+
+    "journey": {
+      "type": "object",
+      "required": ["from", "to", "date"],
+      "properties": {
+        "from": { "$ref": "#/definitions/station" },
+        "to": { "$ref": "#/definitions/station" },
+        "date": { "$ref": "#/definitions/isoDate" },
+        "train": { "$ref": "#/definitions/trainNo" },
+        "cls": { "$ref": "#/definitions/classCode" },
+        "seats": { "type": ["integer", "null"], "minimum": 1, "maximum": 4 },
+        "nextDay": { "type": "boolean" }
+      }
+    },
+
+    "api": {
+      "type": "object",
+      "properties": {
+        "railway": {
+          "type": "object",
+          "properties": {
+            "search": { "$ref": "#/definitions/count" },
+            "seatMap": { "$ref": "#/definitions/count" },
+            "page": { "$ref": "#/definitions/count" },
+            "other": { "$ref": "#/definitions/count" }
+          }
+        },
+        "backend": {
+          "type": "object",
+          "properties": {
+            "check": { "$ref": "#/definitions/count" },
+            "seatPlan": { "$ref": "#/definitions/count" },
+            "usage": { "$ref": "#/definitions/count" }
+          }
+        },
+        "errors": { "type": "object", "additionalProperties": { "$ref": "#/definitions/count" } }
+      }
+    },
+
+    "errorInfo": {
+      "type": "object",
+      "required": ["source", "op", "code"],
+      "properties": {
+        "source": { "enum": ["railway-api", "railway-page", "backend", "app", "network"] },
+        "op": { "type": "string", "pattern": "^[a-z][a-z-]{1,39}$" },
+        "status": { "type": ["integer", "null"], "minimum": 0, "maximum": 999 },
+        "code": { "enum": ["throttle", "session", "timeout", "network", "http", "parse", "missing", "refused", "script", "unknown"] },
+        "message": { "type": "string", "maxLength": 500 }
+      }
+    },
+
+    "event": {
+      "type": "object",
+      "required": ["id", "type", "at", "seq", "v", "line", "session", "win", "data"],
+      "properties": {
+        "id": { "$ref": "#/definitions/uuid" },
+        "type": { "type": "string", "pattern": "^[a-z]+(\\.[a-z0-9-]+)*$", "maxLength": 40 },
+        "at": { "$ref": "#/definitions/epochMs" },
+        "seq": { "type": "integer", "minimum": 1 },
+        "v": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+        "build": { "type": ["integer", "null"], "minimum": 1 },
+        "line": { "enum": ["main", "allocation"] },
+        "session": { "type": "string", "maxLength": 64 },
+        "win": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "acct": { "type": ["string", "null"], "pattern": "^…\\d{3}$" },
+        "data": { "type": "object" }
+      },
+      "allOf": [
+        { "if": { "properties": { "type": { "const": "app.open" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_app_open" } } } },
+        { "if": { "properties": { "type": { "const": "app.signin" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_app_signin" } } } },
+        { "if": { "properties": { "type": { "const": "app.lock" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_app_lock" } } } },
+        { "if": { "properties": { "type": { "const": "app.close" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_app_close" } } } },
+        { "if": { "properties": { "type": { "const": "ui.tab" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_ui_tab" } } } },
+        { "if": { "properties": { "type": { "const": "window.open" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_window_open" } } } },
+        { "if": { "properties": { "type": { "const": "window.close" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_window_close" } } } },
+        { "if": { "properties": { "type": { "const": "rail.login" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_rail_login" } } } },
+        { "if": { "properties": { "type": { "const": "rail.logout" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_rail_logout" } } } },
+        { "if": { "properties": { "type": { "const": "rail.fill" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_rail_fill" } } } },
+        { "if": { "properties": { "type": { "const": "run.start" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_run_start" } } } },
+        { "if": { "properties": { "type": { "const": "run.end" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_run_end" } } } },
+        { "if": { "properties": { "type": { "const": "purchase.done" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_purchase_done" } } } },
+        { "if": { "properties": { "type": { "const": "plan.open" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_plan_open" } } } },
+        { "if": { "properties": { "type": { "const": "plan.close" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_plan_close" } } } },
+        { "if": { "properties": { "type": { "const": "search.open" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_search_open" } } } },
+        { "if": { "properties": { "type": { "const": "scan.start" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_scan_start" } } } },
+        { "if": { "properties": { "type": { "const": "scan.rows" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_scan_rows" } } } },
+        { "if": { "properties": { "type": { "const": "scan.end" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_scan_end" } } } },
+        { "if": { "properties": { "type": { "const": "grid.open" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_grid_open" } } } },
+        { "if": { "properties": { "type": { "const": "grid.image" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_grid_image" } } } },
+        { "if": { "properties": { "type": { "const": "seatmap.read" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_seatmap_read" } } } },
+        { "if": { "properties": { "type": { "const": "seatmap.use" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_seatmap_use" } } } },
+        { "if": { "properties": { "type": { "const": "suggest.stage" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_suggest_stage" } } } },
+        { "if": { "properties": { "type": { "const": "suggest.list" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_suggest_list" } } } },
+        { "if": { "properties": { "type": { "const": "suggest.pick" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_suggest_pick" } } } },
+        { "if": { "properties": { "type": { "const": "error" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_error" } } } },
+        { "if": { "properties": { "type": { "const": "api.tally" } } }, "then": { "properties": { "data": { "$ref": "#/definitions/d_api_tally" } } } }
+      ]
+    },
+
+    "d_app_open": {
+      "type": "object",
+      "required": ["firstRun"],
+      "properties": {
+        "firstRun": { "type": "boolean" },
+        "prevVersion": { "type": ["string", "null"], "pattern": "^\\d+\\.\\d+\\.\\d+$" }
+      }
+    },
+    "d_app_signin": {
+      "type": "object",
+      "required": ["method", "ok"],
+      "properties": {
+        "method": { "enum": ["password", "token"] },
+        "ok": { "type": "boolean" },
+        "ms": { "$ref": "#/definitions/durationMs" },
+        "reason": { "type": ["string", "null"], "maxLength": 200 }
+      }
+    },
+    "d_app_lock": {
+      "type": "object",
+      "required": ["reason"],
+      "properties": {
+        "reason": { "enum": ["time-limit", "idle", "signed-out", "refused", "token-expired"] },
+        "sessionMs": { "$ref": "#/definitions/durationMs" }
+      }
+    },
+    "d_app_close": {
+      "type": "object",
+      "properties": { "sessionMs": { "$ref": "#/definitions/durationMs" } }
+    },
+    "d_ui_tab": {
+      "type": "object",
+      "required": ["tab"],
+      "properties": { "tab": { "type": "string", "pattern": "^[a-z][a-z-]{1,19}$" } }
+    },
+    "d_window_open": {
+      "type": "object",
+      "required": ["slot", "total"],
+      "properties": {
+        "slot": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "total": { "type": "integer", "minimum": 1, "maximum": 32 }
+      }
+    },
+    "d_window_close": {
+      "type": "object",
+      "required": ["slot", "total"],
+      "properties": {
+        "slot": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "total": { "type": "integer", "minimum": 0, "maximum": 32 },
+        "ms": { "$ref": "#/definitions/durationMs" }
+      }
+    },
+    "d_rail_login": {
+      "type": "object",
+      "required": ["via"],
+      "properties": { "via": { "enum": ["manual", "filled", "unknown"] } }
+    },
+    "d_rail_logout": {
+      "type": "object",
+      "required": ["cause"],
+      "properties": {
+        "cause": { "enum": ["site", "user", "expired", "unknown"] },
+        "during": { "enum": ["run", "scan", null] }
+      }
+    },
+    "d_rail_fill": {
+      "type": "object",
+      "required": ["mode", "count", "ok"],
+      "properties": {
+        "mode": { "enum": ["one", "all"] },
+        "count": { "$ref": "#/definitions/count" },
+        "ok": { "$ref": "#/definitions/count" },
+        "ms": { "$ref": "#/definitions/durationMs" }
+      }
+    },
+
+    "d_run_start": {
+      "type": "object",
+      "required": ["run", "journey", "method", "armed"],
+      "properties": {
+        "run": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "journey": { "$ref": "#/definitions/journey" },
+        "method": { "enum": ["form", "url"] },
+        "bookAt": { "$ref": "#/definitions/clock" },
+        "searchLeadMs": { "$ref": "#/definitions/durationMs" },
+        "retrySec": { "type": ["number", "null"], "minimum": 0 },
+        "burst": { "type": "boolean" },
+        "waitSlow": { "type": "boolean" },
+        "partial": { "type": "boolean" },
+        "autoContinue": { "type": "boolean" },
+        "preferSeats": { "$ref": "#/definitions/count" },
+        "skipCoaches": { "$ref": "#/definitions/count" },
+        "armed": { "type": "boolean" },
+        "clockOffsetMs": { "type": ["integer", "null"] }
+      }
+    },
+    "d_run_end": {
+      "type": "object",
+      "required": ["run", "outcome", "reason", "phase", "journey"],
+      "properties": {
+        "run": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "outcome": { "enum": ["otp", "held", "failed", "stopped", "abandoned"] },
+        "reason": {
+          "enum": ["otp-page", "partial", "held-check", "continue-missing", "no-otp-page",
+                   "max-attempts", "train-missing", "class-missing", "throttled", "session-ended", "logged-out",
+                   "seat-map-missing", "continue-failed", "error", "user", "app-locked", "app-closed"]
+        },
+        "phase": { "$ref": "#/definitions/phase" },
+        "journey": { "$ref": "#/definitions/journey" },
+        "held": { "$ref": "#/definitions/count" },
+        "need": { "$ref": "#/definitions/count" },
+        "seats": { "type": "array", "maxItems": 4, "items": { "$ref": "#/definitions/seatCode" } },
+        "timings": {
+          "type": "object",
+          "properties": {
+            "total": { "$ref": "#/definitions/durationMs" },
+            "wait": { "$ref": "#/definitions/durationMs" },
+            "search": { "$ref": "#/definitions/durationMs" },
+            "site": { "$ref": "#/definitions/durationMs" },
+            "afterOpen": { "type": ["integer", "null"] },
+            "map": { "$ref": "#/definitions/durationMs" },
+            "hold": { "$ref": "#/definitions/durationMs" },
+            "book": { "$ref": "#/definitions/durationMs" },
+            "toOtp": { "$ref": "#/definitions/durationMs" }
+          }
+        },
+        "attempts": { "$ref": "#/definitions/count" },
+        "bookTries": { "$ref": "#/definitions/count" },
+        "reselects": { "$ref": "#/definitions/count" },
+        "api": { "$ref": "#/definitions/api" },
+        "timeline": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "array", "minItems": 2, "maxItems": 2,
+            "items": [{ "$ref": "#/definitions/phase" }, { "type": "integer", "minimum": 0 }]
+          }
+        },
+        "message": { "type": "string", "maxLength": 300 }
+      }
+    },
+    "d_purchase_done": {
+      "type": "object",
+      "required": ["journey"],
+      "properties": {
+        "run": { "type": ["string", "null"], "maxLength": 40 },
+        "journey": { "$ref": "#/definitions/journey" },
+        "seats": { "type": "array", "maxItems": 4, "items": { "$ref": "#/definitions/seatCode" } },
+        "fare": { "type": ["number", "null"], "minimum": 0 },
+        "payMs": { "$ref": "#/definitions/durationMs" }
+      }
+    },
+
+    "d_plan_open": {
+      "type": "object",
+      "required": ["view", "journey", "source", "status"],
+      "properties": {
+        "view": { "$ref": "#/definitions/uuid" },
+        "journey": { "$ref": "#/definitions/journey" },
+        "source": { "enum": ["own", "cache", "railway"] },
+        "status": { "enum": ["ok", "none", "refused", "error"] },
+        "http": { "type": ["integer", "null"], "minimum": 0, "maximum": 999 },
+        "ms": { "$ref": "#/definitions/durationMs" },
+        "coaches": { "$ref": "#/definitions/count" },
+        "coach": { "type": ["string", "null"], "maxLength": 8 },
+        "free": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "d_plan_close": {
+      "type": "object",
+      "required": ["view"],
+      "properties": {
+        "view": { "$ref": "#/definitions/uuid" },
+        "ms": { "$ref": "#/definitions/durationMs" },
+        "coaches": { "$ref": "#/definitions/count" },
+        "clicks": { "$ref": "#/definitions/count" },
+        "held": { "$ref": "#/definitions/count" },
+        "released": { "$ref": "#/definitions/count" },
+        "refreshes": { "$ref": "#/definitions/count" },
+        "flipped": { "type": "boolean" },
+        "offered": { "$ref": "#/definitions/count" }
+      }
+    },
+
+    "d_search_open": {
+      "type": "object",
+      "required": ["journey", "mode"],
+      "properties": {
+        "journey": { "$ref": "#/definitions/journey" },
+        "mode": { "enum": ["station", "train"] }
+      }
+    },
+    "d_scan_start": {
+      "type": "object",
+      "required": ["scan", "kind", "mode", "rows"],
+      "properties": {
+        "scan": { "$ref": "#/definitions/uuid" },
+        "kind": { "enum": ["new", "continue", "again", "retry"] },
+        "mode": { "enum": ["station", "train"] },
+        "rows": { "$ref": "#/definitions/count" },
+        "train": { "$ref": "#/definitions/trainNo" },
+        "cls": { "$ref": "#/definitions/classCode" },
+        "dates": { "type": "array", "maxItems": 31, "items": { "$ref": "#/definitions/isoDate" } },
+        "from": { "type": "array", "maxItems": 60, "items": { "$ref": "#/definitions/station" } },
+        "to": { "type": "array", "maxItems": 60, "items": { "$ref": "#/definitions/station" } },
+        "fast": { "type": "boolean" },
+        "pace": { "type": ["integer", "null"], "minimum": 1, "maximum": 600 },
+        "gapSec": { "type": ["number", "null"], "minimum": 0 },
+        "skipNoAlloc": { "type": "boolean" },
+        "skipped": { "$ref": "#/definitions/count" },
+        "invalid": { "$ref": "#/definitions/count" },
+        "view": { "enum": ["here", "hidden"] }
+      }
+    },
+    "d_scan_rows": {
+      "type": "object",
+      "required": ["scan", "part", "rows"],
+      "properties": {
+        "scan": { "$ref": "#/definitions/uuid" },
+        "part": { "type": "integer", "minimum": 1 },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["f", "t", "d", "status"],
+            "properties": {
+              "f": { "$ref": "#/definitions/station" },
+              "t": { "$ref": "#/definitions/station" },
+              "d": { "$ref": "#/definitions/isoDate" },
+              "nextDay": { "type": "boolean" },
+              "status": { "enum": ["ok", "none", "error", "pending"] },
+              "at": { "$ref": "#/definitions/epochMs" },
+              "fast": { "type": "boolean" },
+              "trains": {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "object",
+                  "required": ["num", "cls"],
+                  "properties": {
+                    "num": { "type": "string", "pattern": "^\\d{1,5}$" },
+                    "name": { "type": "string", "maxLength": 60 },
+                    "dep": { "$ref": "#/definitions/clock" },
+                    "arr": { "$ref": "#/definitions/clock" },
+                    "cls": {
+                      "type": "object",
+                      "propertyNames": { "pattern": "^[A-Z_]{2,20}$" },
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": ["n"],
+                        "properties": {
+                          "n": { "$ref": "#/definitions/count" },
+                          "fare": { "type": ["number", "null"], "minimum": 0 },
+                          "book": { "type": "boolean" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "d_scan_end": {
+      "type": "object",
+      "required": ["scan", "outcome", "searched", "total"],
+      "properties": {
+        "scan": { "$ref": "#/definitions/uuid" },
+        "outcome": { "enum": ["done", "stopped", "error", "throttled", "abandoned"] },
+        "searched": { "$ref": "#/definitions/count" },
+        "total": { "$ref": "#/definitions/count" },
+        "ms": { "$ref": "#/definitions/durationMs" },
+        "pageLoads": { "$ref": "#/definitions/count" },
+        "direct": { "$ref": "#/definitions/count" },
+        "api": { "$ref": "#/definitions/api" },
+        "error": { "oneOf": [{ "$ref": "#/definitions/errorInfo" }, { "type": "null" }] },
+        "found": {
+          "type": "object",
+          "properties": {
+            "rows": { "$ref": "#/definitions/count" },
+            "trains": { "$ref": "#/definitions/count" },
+            "seats": { "$ref": "#/definitions/count" }
+          }
+        }
+      }
+    },
+    "d_grid_open": {
+      "type": "object",
+      "required": ["rows"],
+      "properties": {
+        "scan": { "oneOf": [{ "$ref": "#/definitions/uuid" }, { "type": "null" }] },
+        "rows": { "$ref": "#/definitions/count" },
+        "onlyTrain": { "type": "boolean" },
+        "hideZero": { "type": "boolean" }
+      }
+    },
+    "d_grid_image": {
+      "type": "object",
+      "required": ["rows"],
+      "properties": {
+        "rows": { "$ref": "#/definitions/count" },
+        "cols": { "$ref": "#/definitions/count" },
+        "width": { "$ref": "#/definitions/count" },
+        "height": { "$ref": "#/definitions/count" },
+        "copied": { "type": ["boolean", "null"] }
+      }
+    },
+    "d_seatmap_read": {
+      "type": "object",
+      "required": ["journey", "status"],
+      "properties": {
+        "journey": { "$ref": "#/definitions/journey" },
+        "status": { "enum": ["ok", "none", "error"] },
+        "via": { "enum": ["answer", "page", "cache"] },
+        "coaches": { "$ref": "#/definitions/count" },
+        "free": { "$ref": "#/definitions/count" },
+        "ms": { "$ref": "#/definitions/durationMs" },
+        "view": { "enum": ["hidden", "visible"] }
+      }
+    },
+    "d_seatmap_use": {
+      "type": "object",
+      "required": ["journey"],
+      "properties": {
+        "journey": { "$ref": "#/definitions/journey" },
+        "seats": { "type": "array", "maxItems": 4, "items": { "$ref": "#/definitions/seatCode" } }
+      }
+    },
+
+    "d_suggest_stage": {
+      "type": "object",
+      "required": ["ride", "stage", "searches"],
+      "properties": {
+        "ride": { "$ref": "#/definitions/journey" },
+        "stage": { "enum": ["exact", "longer", "split2", "more", "days"] },
+        "searches": { "$ref": "#/definitions/count" },
+        "ms": { "$ref": "#/definitions/durationMs" },
+        "outcome": { "enum": ["done", "stopped", "error"] }
+      }
+    },
+    "d_suggest_list": {
+      "type": "object",
+      "required": ["ride", "shown"],
+      "properties": {
+        "ride": { "$ref": "#/definitions/journey" },
+        "shown": {
+          "type": "object",
+          "propertyNames": { "pattern": "^\\d(\\.\\d{1,2})?$" },
+          "additionalProperties": { "$ref": "#/definitions/count" }
+        },
+        "hidden": { "$ref": "#/definitions/count" }
+      }
+    },
+    "d_suggest_pick": {
+      "type": "object",
+      "required": ["ride", "tier", "legs"],
+      "properties": {
+        "ride": { "$ref": "#/definitions/journey" },
+        "tier": { "type": "number", "minimum": 1, "maximum": 9.99 },
+        "legs": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/definitions/journey" } }
+      }
+    },
+
+    "d_error": {
+      "allOf": [
+        { "$ref": "#/definitions/errorInfo" },
+        {
+          "type": "object",
+          "properties": {
+            "ctx": {
+              "type": "object",
+              "properties": {
+                "run": { "type": ["string", "null"], "maxLength": 40 },
+                "scan": { "oneOf": [{ "$ref": "#/definitions/uuid" }, { "type": "null" }] },
+                "journey": { "oneOf": [{ "$ref": "#/definitions/journey" }, { "type": "null" }] }
+              }
+            },
+            "stack": { "type": "string", "maxLength": 2000 },
+            "count": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "d_api_tally": {
+      "type": "object",
+      "required": ["from", "to", "api"],
+      "properties": {
+        "from": { "$ref": "#/definitions/epochMs" },
+        "to": { "$ref": "#/definitions/epochMs" },
+        "api": { "$ref": "#/definitions/api" }
+      }
+    }
+  }
+}
