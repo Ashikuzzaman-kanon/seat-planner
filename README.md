@@ -113,7 +113,7 @@ defined as data.
 | Data | MySQL 8 (everything transactional) · MongoDB (audit log; optional) |
 | Auth | Short-lived JWT access tokens + rotating, revocable refresh tokens; per-request permission resolution |
 | Android | Kotlin, a WebView over the live site; an APK installed directly, released from GitHub |
-| Deploy | Vercel (frontend) · Render, Docker (API) · Aiven MySQL · Docker Compose + Caddy for self-hosting |
+| Deploy | Vercel (frontend) · Render, Docker (API) · TiDB Cloud (MySQL-compatible) · Docker Compose + Caddy for self-hosting |
 
 ## How it fits together
 
@@ -121,7 +121,7 @@ defined as data.
  Browser or
  Android app ──▶ Next.js (Vercel)  ── /api/* rewrite ──▶  Express API (Render)
                                                         │
-                                   MySQL (Aiven) ◀──────┤  transactions, jobs table
+                                   MySQL (TiDB Cloud) ◀─┤  transactions, jobs table
                                    MongoDB (optional) ◀─┘  audit log
                                                         │
                                    in-process workers:  recurring sweeps (horizon,
@@ -303,7 +303,7 @@ Backend environment (`backend/.env`):
 | Variable | Required | Notes |
 |---|---|---|
 | `DB_HOST` `DB_PORT` `DB_NAME` `DB_USER` `DB_PASS` | yes | MySQL connection |
-| `DB_SSL`, `DB_POOL_MAX` | managed DBs | `DB_SSL=true` for Aiven; small pools on free tiers |
+| `DB_SSL`, `DB_SSL_REJECT_UNAUTHORIZED`, `DB_POOL_MAX` | managed DBs | `DB_SSL=true` turns on TLS (TiDB Cloud requires it); `DB_SSL_REJECT_UNAUTHORIZED=true` also checks the server's certificate; `DB_POOL_MAX` caps the connection pool (default 10) |
 | `JWT_SECRET` | yes | Signs access tokens |
 | `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | no | Default 15m / 30d |
 | `TICKET_SIGNING_SECRET` | recommended | Signs ticket QR codes; falls back to `JWT_SECRET` |
@@ -804,7 +804,9 @@ The live deployment follows `master`:
   `https://seat-planner-sable.vercel.app,https://seat-planner-*-ashikuzzaman-kanons-projects.vercel.app`
 - **Render** builds `backend/Dockerfile`. The container runs
   `npm run migrate && npm start`, so pending migrations apply on every deploy.
-- **Aiven** hosts MySQL (TLS required).
+- **TiDB Cloud** hosts the database: a free Starter instance in AWS Singapore,
+  MySQL-compatible, so the API talks to it unchanged. TLS is required and the
+  certificate is checked. See *The database (TiDB Cloud)* below.
 - **Email** goes out over HTTPS, because Render's free web services block
   outbound SMTP (ports 25, 465 and 587). Every send gives up after 15 seconds,
   so a mail problem shows as "try again" rather than a request that never
@@ -833,3 +835,59 @@ Free, about 500 emails a day, sent as your own Gmail. Once:
 Push to `master` and both redeploy. A database created by the first release is
 upgraded in place: migration `20260101000001` converts its old single `role`
 column into roles-as-data, keeping every account's permissions.
+
+### The database (TiDB Cloud)
+
+Production's database is a TiDB Cloud **Starter** instance: free, no card,
+MySQL-compatible (TiDB 8.5). It moved there on 21 December 2026, when Aiven
+retired its free MySQL plan. Render's settings: `DB_HOST` (the instance's
+gateway host), `DB_PORT=4000`, `DB_USER` (with its `xxxx.` prefix), `DB_PASS`,
+`DB_NAME=seat_planner`, `DB_SSL=true`, `DB_SSL_REJECT_UNAUTHORIZED=true` (the
+certificate comes from Let's Encrypt, which Node already trusts) and
+`DB_POOL_MAX=10`.
+
+Where TiDB differs from MySQL, and what to keep in mind:
+
+- **Text comparison.** TiDB's default collation is `utf8mb4_bin`, which is
+  case-sensitive; the app relies on MySQL's case-insensitive comparison
+  (emails, coach numbers). The database was created with
+  `utf8mb4_0900_ai_ci`, which new tables inherit. Always create it that way.
+- **IDs.** By default TiDB hands out auto-increment IDs in batches, so they can
+  jump (3, then 30001). The tables loaded in the move were created with
+  `AUTO_ID_CACHE=1`, which keeps them sequential; a table created by a later
+  migration gets the batch behaviour. Nothing depends on IDs being consecutive.
+- **Free allowance.** 5 GiB of storage and 50 million request units a month.
+  If it runs out, TiDB refuses new connections until the month resets; it never
+  bills without a card and a spending limit.
+- **Connections.** Up to 400. TiDB closes connections older than 30 minutes,
+  and idle ones after about 340 seconds; the pool already drops idle
+  connections after 10 seconds.
+- **Not available:** `SKIP LOCKED` (the job queue already avoids it), shared
+  locks (`LOCK IN SHARE MODE`), triggers, stored procedures, events and
+  full-text indexes. Keep migrations and queries off them.
+
+Moving the data from one MySQL server to another (how the move was done):
+
+1. Back up with `mysqldump`. In PowerShell use `--result-file`, because `>`
+   writes UTF-16:
+   ```
+   mysqldump -h <host> -P <port> -u <user> -p --ssl-mode=REQUIRED --single-transaction --set-gtid-purged=OFF --no-tablespaces --hex-blob --result-file=backup.sql <database>
+   ```
+2. Check the backup: restore it into a scratch database on a local MySQL and
+   compare `COUNT(*)` table by table with the source.
+3. Make a TiDB copy of the file. Drop the table-lock and key-pause lines, keep
+   IDs sequential, and turn any `utf8mb3` into `utf8mb4`:
+   ```
+   sed -E -e '/^LOCK TABLES `[^`]+` WRITE;$/d' -e '/^UNLOCK TABLES;$/d' \
+     -e '/^\/\*!40000 ALTER TABLE `[^`]+` (DISABLE|ENABLE) KEYS \*\/;$/d' \
+     -e 's/^(\) ENGINE=InnoDB.*);$/\1 AUTO_ID_CACHE=1;/' \
+     -e 's/utf8mb3_unicode_ci/utf8mb4_unicode_ci/g' -e 's/CHARSET=utf8mb3/CHARSET=utf8mb4/g' \
+     backup.sql > backup-tidb.sql
+   ```
+4. Create the database, load the copy and compare the counts again:
+   ```
+   CREATE DATABASE seat_planner DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+   mysql -h <host> -P 4000 -u <user> -p --ssl-mode=REQUIRED seat_planner -e "source backup-tidb.sql"
+   ```
+5. Change Render's `DB_*` settings and redeploy. `SequelizeMeta` comes across
+   with the data, so the deploy's `npm run migrate` has nothing to do.

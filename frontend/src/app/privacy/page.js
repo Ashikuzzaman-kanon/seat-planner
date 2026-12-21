@@ -17,7 +17,7 @@ export const metadata = {
   description: "What Seat Planner keeps about you, why, and how to have it removed.",
 };
 
-const UPDATED = "23 October 2026";
+const UPDATED = "21 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -98,7 +98,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Vercel — serves the website</li>
           <li>Render — runs the application server</li>
-          <li>Aiven — hosts the main database</li>
+          <li>TiDB Cloud (PingCAP) — hosts the main database</li>
           <li>MongoDB Atlas — hosts the security log</li>
           <li>Google — delivers email</li>
           <li>Cloudflare — the check that a visitor to the public Seat Allocation page is not a robot</li>
