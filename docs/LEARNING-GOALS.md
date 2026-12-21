@@ -167,7 +167,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **In Seat Planner.** In development every statement Sequelize runs is printed to the console; production and the test run turn it off.
 
-**Code.** [logging option](../backend/src/config/database.js#L17)
+**Code.** [logging option](../backend/src/config/database.js#L19)
 
 ### 9. ✅ Data seeding
 
@@ -353,7 +353,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **In Seat Planner.** TLS to the database; a CORS allow-list that admits the project's own preview deployments by pattern, with one endpoint deliberately open to any origin because nothing of the browser's own goes with a call to it; secrets only in environment variables, and the Android app's signing key only in repository secrets; mail sent over HTTPS because the host blocks SMTP.
 
-**Code.** [database TLS](../backend/src/config/database.js#L9) · [CORS allow-list](../backend/src/utils/allowedOrigin.js#L66) · [the one open route](../backend/src/app.js#L36) · [email over HTTPS](../backend/src/services/emailService.js#L161)
+**Code.** [database TLS](../backend/src/config/database.js#L11) · [CORS allow-list](../backend/src/utils/allowedOrigin.js#L66) · [the one open route](../backend/src/app.js#L36) · [email over HTTPS](../backend/src/services/emailService.js#L161)
 
 ### 31. 🟡 CI/CD
 
@@ -507,7 +507,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **Nearest thing here.** The Compose file sets restart policies and a health check but no limits. The nearest real limit is in the application: the database connection pool is capped by `DB_POOL_MAX`, because the free database allows few connections.
 
-**Code.** [restart policy](../docker-compose.yml#L10) · [the pool cap](../backend/src/config/database.js#L23)
+**Code.** [restart policy](../docker-compose.yml#L10) · [the pool cap](../backend/src/config/database.js#L25)
 
 ### 47. 💬 Docker - Custom Registries
 
@@ -587,7 +587,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **Topic.** Testing code that talks to the database through the ORM.
 
-**In Seat Planner.** Database code is tested against a real MySQL database, not a stand-in: the runner builds one with the same migrations as production, snapshots it, and restores it before every suite, so each of the 60 suites starts from the same rows. The rules themselves are pulled out of the services into pure functions, so most of the 357 unit tests need no database at all.
+**In Seat Planner.** Database code is tested against a real MySQL database, not a stand-in: the runner builds one with the same migrations as production, snapshots it, and restores it before every suite, so each of the 61 suites starts from the same rows. The rules themselves are pulled out of the services into pure functions, so most of the 357 unit tests need no database at all.
 
 **Code.** [snapshot](../backend/tests/integration/run.js#L149) · [restore](../backend/tests/integration/run.js#L165) · [a rule kept pure](../backend/src/utils/subscriptionDevices.js#L135) · [the service that applies it](../backend/src/services/deviceService.js#L245)
 

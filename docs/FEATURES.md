@@ -262,7 +262,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **In Seat Planner.** A grid editor for coach layouts with per-seat attributes (window, charging port, fan). A draft can be saved with nothing filled in — train, coach type, class and coach number are asked for only when it is submitted. Plans are submitted and approved or rejected; only approved plans can put seats into service.
 
-**Code.** [PlanEditor.js](../frontend/src/components/plans/PlanEditor.js) · [SeatGrid.js](../frontend/src/components/plans/SeatGrid.js) · [normalizeLayout](../backend/src/utils/normalizeLayout.js#L90) · [seatPlanService.missingForSubmit](../backend/src/services/seatPlanService.js#L70) · [seatPlanService.approvePlan](../backend/src/services/seatPlanService.js#L363)
+**Code.** [PlanEditor.js](../frontend/src/components/plans/PlanEditor.js) · [SeatGrid.js](../frontend/src/components/plans/SeatGrid.js) · [normalizeLayout](../backend/src/utils/normalizeLayout.js#L90) · [seatPlanService.missingForSubmit](../backend/src/services/seatPlanService.js#L72) · [seatPlanService.approvePlan](../backend/src/services/seatPlanService.js#L365)
 
 **Goal topics covered.** ✅ [Data seeding](LEARNING-GOALS.md#9--data-seeding)
 
@@ -414,7 +414,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **Topic.** A machine-readable description of every endpoint, its permissions and its responses.
 
-**In Seat Planner.** An OpenAPI 3 spec of 191 paths, served at `/api/v1/openapi.json`.
+**In Seat Planner.** An OpenAPI 3 spec of 192 paths, served at `/api/v1/openapi.json`.
 
 **Code.** [openapi.js](../backend/src/docs/openapi.js) · [served here](../backend/src/routes/index.js#L40)
 
@@ -478,7 +478,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **Topic.** Knowing that a change did not break something else, before it is merged.
 
-**In Seat Planner.** 357 unit tests cover the pure logic, and 60 integration suites exercise the API over HTTP. The suites build a database of their own — its name must end in `_test` — snapshot it, and restore it before every suite, so each starts from the same data whatever ran before. Coverage is measured across both runs, and the build fails below 90% of lines and functions or 70% of branches. GitHub Actions runs all of it against MySQL and MongoDB on every pull request and every push to `master`, with a production build of the web app. Browser checks drive the running site at laptop and phone widths.
+**In Seat Planner.** 357 unit tests cover the pure logic, and 61 integration suites exercise the API over HTTP. The suites build a database of their own — its name must end in `_test` — snapshot it, and restore it before every suite, so each starts from the same data whatever ran before. Coverage is measured across both runs, and the build fails below 90% of lines and functions or 70% of branches. GitHub Actions runs all of it against MySQL and MongoDB on every pull request and every push to `master`, with a production build of the web app. Browser checks drive the running site at laptop and phone widths.
 
 **Code.** [ci.yml](../.github/workflows/ci.yml) · [integration runner](../backend/tests/integration/run.js) · [snapshot and restore](../backend/tests/integration/run.js#L149) · [coverage floors](../backend/package.json#L24) · [unit tests](../backend/tests/unit) · [integration suites](../backend/tests/integration/suites) · [browser checks](../e2e/README.md)
 
