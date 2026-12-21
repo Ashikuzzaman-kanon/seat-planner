@@ -1,5 +1,6 @@
 const express = require("express");
 const cors = require("cors");
+const compression = require("compression");
 const morgan = require("morgan");
 const env = require("./config/env");
 const { originPolicy } = require("./utils/allowedOrigin");
@@ -22,8 +23,9 @@ const siteCors = cors({
 });
 
 /*
- * The subscription check is called from anywhere — a page on any other site
- * included — so it alone answers every origin.
+ * The subscription check, the seat plans a subscriber's app fetches, and the
+ * usage it sends are called from anywhere — a page on any other site
+ * included — so they alone answer every origin.
  *
  * That is safe to open where the rest of the API is not, because nothing of
  * the browser's own goes with the call: no cookie, no stored token. The
@@ -31,18 +33,28 @@ const siteCors = cors({
  * nothing it was not already given. Credentials mode stays off, and
  * Retry-After is exposed so a page can read how long a pause lasts.
  */
-const OPEN_TO_ANY_ORIGIN = /^\/api(?:\/v1)?\/subscriptions\/check\/?$/;
+const OPEN_TO_ANY_ORIGIN = /^\/api(?:\/v1)?\/subscriptions\/(?:check|seat-plans|usage)\/?$/;
 const openCors = cors({
   origin: "*",
   methods: ["POST"],
-  allowedHeaders: ["Content-Type"],
+  // Authorization carries the app's own sign-in token, which the caller sends
+  // itself — still nothing of the browser's. Content-Encoding: a usage upload
+  // may come zipped.
+  allowedHeaders: ["Content-Type", "Authorization", "Content-Encoding"],
   exposedHeaders: ["Retry-After"],
   maxAge: 86_400,
 });
 
 app.use((req, res, next) => (OPEN_TO_ANY_ORIGIN.test(req.path) ? openCors : siteCors)(req, res, next));
 
-app.use(express.json());
+// Seat layouts are large and repetitive JSON: a whole train's plans shrink
+// from tens of kilobytes to a few.
+app.use(compression());
+
+// Every JSON body but an app's usage upload, which is larger and may come
+// zipped: its route reads it itself (middleware/usageUpload.js).
+const USAGE_UPLOAD = /^\/api(?:\/v1)?\/subscriptions\/usage\/?$/;
+app.use(express.json({ type: (req) => !USAGE_UPLOAD.test(req.path) && Boolean(req.is("application/json")) }));
 app.use(express.urlencoded({ extended: true }));
 if (!env.isProduction && !env.isTest) app.use(morgan("dev"));
 

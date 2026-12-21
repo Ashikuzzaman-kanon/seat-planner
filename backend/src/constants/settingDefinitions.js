@@ -491,6 +491,217 @@ const SETTING_DEFINITIONS = Object.freeze([
     min: 0,
     max: 60,
   },
+  {
+    key: "subscription.app_token_hours",
+    group: "Subscriptions",
+    label: "App sign-in lasts (hours)",
+    description:
+      "After a subscriber's app checks in with the right password, it gets a token to use instead of the " +
+      "password for this many hours. Then it signs in with the password again. A new password, a " +
+      "restriction, or the device being removed or blocked ends it sooner. 168 hours is a week.",
+    type: SETTING_TYPES.INTEGER,
+    default: 168,
+    min: 1,
+    max: 8760,
+  },
+
+  // App usage: what subscribers' apps send about how they are used (POST /subscriptions/usage).
+  // The app reads all but the last four from the check's answer, so a change reaches it at its next check
+  // or upload; subscribers do nothing.
+  {
+    key: "usage.recording",
+    group: "App usage",
+    label: "Record app usage for",
+    description:
+      "Whose apps record what they do and send it here, to be seen on Subscriptions → Usage. Only accounts " +
+      "with a subscription running (or ended in the last few days, below) are ever recorded. Subscribers do " +
+      "nothing: their app is told at its next check. Off, an app deletes what it has not sent yet.",
+    type: SETTING_TYPES.STRING,
+    options: [
+      { value: "off", label: "Nobody" },
+      { value: "chosen", label: "Only the accounts picked on the Usage tab" },
+      { value: "everyone", label: "Every subscriber" },
+    ],
+    default: "off",
+  },
+  {
+    key: "usage.flush_seconds",
+    group: "App usage",
+    label: "Seconds an app waits before sending",
+    description: "The longest an event waits on the device before the app tries to send it.",
+    type: SETTING_TYPES.INTEGER,
+    default: 60,
+    min: 10,
+    max: 3600,
+  },
+  {
+    key: "usage.max_batch",
+    group: "App usage",
+    label: "Most events in one upload",
+    description: "An app sends at most this many events at a time.",
+    type: SETTING_TYPES.INTEGER,
+    default: 200,
+    min: 1,
+    max: 500,
+  },
+  {
+    key: "usage.max_bytes",
+    group: "App usage",
+    label: "Largest upload (bytes)",
+    description:
+      "The most an upload may hold, unzipped. A bigger one is refused, and the app sends it again in halves. " +
+      "262144 is 256 KB.",
+    type: SETTING_TYPES.INTEGER,
+    default: 262144,
+    min: 16384,
+    max: 1048576,
+  },
+  {
+    key: "usage.gzip",
+    group: "App usage",
+    label: "Apps may zip uploads",
+    description: "Lets an app send large uploads zipped (gzip), which saves the subscriber's data.",
+    type: SETTING_TYPES.BOOLEAN,
+    default: false,
+  },
+  {
+    key: "usage.scan_rows",
+    group: "App usage",
+    label: "Record every row of a scan",
+    description:
+      "Off, an app sends only each scan's totals. On, it also sends every row a scan searched — by far the " +
+      "most of what is sent, and of the space it takes.",
+    type: SETTING_TYPES.BOOLEAN,
+    default: false,
+  },
+  {
+    key: "usage.keep_days",
+    group: "App usage",
+    label: "Keep each app event for (days)",
+    description:
+      "After this many days an event is deleted; each day's counts and the booking runs are kept. An app's " +
+      "event older than this when it arrives is not taken.",
+    type: SETTING_TYPES.INTEGER,
+    default: 30,
+    min: 7,
+    max: 365,
+  },
+  {
+    key: "usage.keep_run_days",
+    group: "App usage",
+    label: "Keep each booking run for (days)",
+    description: "How long the summary of each booking run made in an app is kept. 730 days is two years.",
+    type: SETTING_TYPES.INTEGER,
+    default: 730,
+    min: 30,
+    max: 3650,
+  },
+  {
+    key: "usage.grace_days",
+    group: "App usage",
+    label: "Keep taking an app's usage after its subscription ends (days)",
+    description:
+      "So an app can send what it recorded just before the end. After this many days its uploads are turned " +
+      "away and the app deletes what it still holds.",
+    type: SETTING_TYPES.INTEGER,
+    default: 7,
+    min: 0,
+    max: 90,
+  },
+  {
+    key: "usage.uploads_per_minute",
+    group: "App usage",
+    label: "Uploads a minute from one device",
+    description: "More than this and the device is asked to wait. An app normally sends one a minute at most.",
+    type: SETTING_TYPES.INTEGER,
+    default: 60,
+    min: 1,
+    max: 600,
+  },
+
+  // Seat Allocation for everyone, without signing in (/seat-allocation).
+  {
+    key: "allocation.public_enabled",
+    group: "Public seat allocation",
+    label: "Show Seat Allocation to everyone",
+    description:
+      "Lets anyone see Seat Allocation at /seat-allocation without signing in, and adds a button for it to the " +
+      "sign-in page. While on, every signed-in user can see it in the app too. Switching the Seat Allocation " +
+      "tab off for everyone (Settings → Features) turns this off as well.",
+    type: SETTING_TYPES.BOOLEAN,
+    default: false,
+  },
+  {
+    key: "allocation.public_free_searches",
+    group: "Public seat allocation",
+    label: "Free searches a day before asking to sign in",
+    description:
+      "How many different searches (from, to, train, class) a visitor who has not signed in may make in a day, " +
+      "counted per browser. Then the results give way to an invitation to sign in or create a free account. " +
+      "0 asks at once.",
+    type: SETTING_TYPES.INTEGER,
+    default: 5,
+    min: 0,
+    max: 1000,
+  },
+  {
+    key: "allocation.public_searches_per_ip_day",
+    group: "Public seat allocation",
+    label: "Free searches a day from one internet address",
+    description:
+      "The same, counted per internet address across every browser behind it — so clearing a browser does not " +
+      "start the count again. Mobile networks put many people behind one address, so keep this well above the " +
+      "per-browser number.",
+    type: SETTING_TYPES.INTEGER,
+    default: 200,
+    min: 0,
+    max: 100000,
+  },
+  {
+    key: "allocation.public_requests_per_minute",
+    group: "Public seat allocation",
+    label: "Requests a minute from one internet address",
+    description: "More than this in a minute, and the address is asked to wait. Signed-in visitors are limited the same way.",
+    type: SETTING_TYPES.INTEGER,
+    default: 60,
+    min: 1,
+    max: 10000,
+  },
+  {
+    key: "allocation.public_requests_per_day",
+    group: "Public seat allocation",
+    label: "Requests a day from one internet address",
+    description: "More than this in a day, and the address is turned away until the next day (Dhaka time).",
+    type: SETTING_TYPES.INTEGER,
+    default: 3000,
+    min: 1,
+    max: 1000000,
+  },
+  {
+    key: "allocation.public_requests_per_second",
+    group: "Public seat allocation",
+    label: "Requests a second for the whole public page",
+    description:
+      "A ceiling for every visitor together, so a flood from many addresses cannot take the server down. Past " +
+      "it, visitors are asked to wait a moment.",
+    type: SETTING_TYPES.INTEGER,
+    default: 30,
+    min: 1,
+    max: 10000,
+  },
+  {
+    key: "allocation.public_visit_days",
+    group: "Public seat allocation",
+    label: "Keep each seat allocation request for (days)",
+    description:
+      "Each request for the seat allocation is recorded — on the public page and the searches made in the app: " +
+      "time, internet address, rough location, browser, who if signed in, what was searched. After this many " +
+      "days the records are deleted and only each day's totals are kept.",
+    type: SETTING_TYPES.INTEGER,
+    default: 90,
+    min: 7,
+    max: 730,
+  },
 ]);
 
 const DEFINITIONS_BY_KEY = Object.freeze(
@@ -585,6 +796,10 @@ function coerceValue(definition, rawValue) {
     return num;
   }
 
+  // A choice from a fixed list: the settings screen shows it as one.
+  if (definition.options && !definition.options.some((o) => o.value === String(rawValue))) {
+    throw new Error(`${label} must be one of: ${definition.options.map((o) => o.value).join(", ")}`);
+  }
   return String(rawValue);
 }
 

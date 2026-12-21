@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { InputNumber } from "primereact/inputnumber";
 import { InputText } from "primereact/inputtext";
 import { InputSwitch } from "primereact/inputswitch";
+import { Dropdown } from "primereact/dropdown";
 import { Button } from "primereact/button";
 import { Tag } from "primereact/tag";
 import { Toast } from "primereact/toast";
@@ -11,11 +12,13 @@ import { ProgressSpinner } from "primereact/progressspinner";
 import { fetchSettings, updateSetting } from "@/lib/settings";
 import { useAuth } from "@/contexts/AuthContext";
 import { PERMISSIONS } from "@/constants/permissions";
+import { SUPER_ADMIN_ROLE } from "@/constants/roles";
+import FeatureSwitches from "@/components/settings/FeatureSwitches";
 
 import { TIP } from "@/components/ui/tip";
 import "./settings.css";
 export default function SettingsPage() {
-  const { hasPermission } = useAuth();
+  const { hasPermission, hasRole } = useAuth();
   const toast = useRef(null);
 
   const [settings, setSettings] = useState([]);
@@ -57,10 +60,11 @@ export default function SettingsPage() {
       const updated = await updateSetting(setting.key, drafts[setting.key]);
       setSettings((prev) => prev.map((s) => (s.key === updated.key ? updated : s)));
       setDrafts((prev) => ({ ...prev, [updated.key]: updated.value }));
+      const shown = updated.options?.find((o) => o.value === updated.value)?.label ?? updated.value;
       toast.current?.show({
         severity: "success",
         summary: "Saved",
-        detail: `${updated.label} is now ${updated.value}`,
+        detail: `${updated.label} is now ${shown}`,
       });
     } catch (err) {
       toast.current?.show({ severity: "error", summary: "Save failed", detail: err.message });
@@ -96,6 +100,20 @@ export default function SettingsPage() {
         />
       );
     }
+    // A choice from a fixed list, such as whose app usage is recorded.
+    if (setting.options) {
+      return (
+        <Dropdown
+          value={value}
+          options={setting.options}
+          optionLabel="label"
+          optionValue="value"
+          disabled={disabled}
+          onChange={(e) => onChange(e.value)}
+          style={{ width: "22rem", maxWidth: "100%" }}
+        />
+      );
+    }
     return (
       <InputText
         value={value ?? ""}
@@ -124,6 +142,9 @@ export default function SettingsPage() {
         {!canManage && " You have read-only access."}
       </p>
 
+      {/* Switching tabs off is the super admin's alone: a switch applies to them too. */}
+      {hasRole(SUPER_ADMIN_ROLE) && <FeatureSwitches toast={toast} />}
+
       {Object.entries(grouped).map(([group, entries]) => (
         <div className="card" key={group} style={{ marginBottom: "1.5rem" }}>
           <h3 style={{ marginTop: 0 }}>{group}</h3>
@@ -149,7 +170,7 @@ export default function SettingsPage() {
                   <div style={{ fontSize: "0.75rem", color: "#9ca3af", marginTop: "0.25rem" }}>
                     <code>{setting.key}</code>
                     {setting.min !== undefined && ` · range ${setting.min}–${setting.max}`}
-                    {` · default ${setting.default}`}
+                    {` · default ${setting.options?.find((o) => o.value === setting.default)?.label ?? setting.default}`}
                   </div>
                 </div>
 
