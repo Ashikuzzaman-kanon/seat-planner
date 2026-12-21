@@ -540,6 +540,12 @@
   font-size: 0.85rem;
   color: var(--muted);
 }
+/* Beside the page title: copying a train's plans, and a new plan. */
+.plans-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
 /* A draft's train or coach number that nobody has decided yet. */
 .plans-unset {
   color: var(--muted);

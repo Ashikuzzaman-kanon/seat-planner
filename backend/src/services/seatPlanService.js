@@ -7,6 +7,8 @@ const {
   CoachType,
   CoachClass,
   User,
+  RouteStop,
+  Station,
 } = require("../models");
 const audit = require("./auditService");
 const { AUDIT_ACTIONS } = require("../constants/auditActions");
@@ -582,6 +584,115 @@ async function replaceWith({ user, permissions, id, data, planId }) {
   return { plan: await getPlan({ user, permissions, id: copy.id }), templateId: kept.id };
 }
 
+/* ------------------------------------------------------------------ *
+ * A train's plans, copied to another train
+ * ------------------------------------------------------------------ */
+
+/** A train's two end stations, by name — blank when its route is not known. */
+async function endsOf(trainNameId) {
+  const stops = await RouteStop.findAll({
+    where: { trainId: trainNameId },
+    include: [{ model: Station, as: "station", attributes: ["name"] }],
+    order: [["sequence", "ASC"]],
+  });
+  if (stops.length < 2) return { fromStation: "", toStation: "" };
+  return { fromStation: stops[0].station?.name || "", toStation: stops[stops.length - 1].station?.name || "" };
+}
+
+/**
+ * Copy a train's seat plans to another train: a new plan for each coach
+ * chosen — its approved layout, type and class — under the coach number
+ * given (the same, unless changed). Each coach on its own, so one the other
+ * train has a plan for already is skipped, and said, without stopping the
+ * rest. The copies' From/To labels become the new train's end stations,
+ * never the old train's.
+ *
+ * Saved as drafts, or (`submit`) submitted too: an approver's are approved
+ * at once, as one submitted is; anyone else's wait for approval, with one
+ * notice to the approvers for them all. One audit entry for the copy.
+ *
+ * coaches: [{ planId, coachNo? }] — returns { train, status, results:
+ * [{ sourceId, coachNo, ok, id | reason }] } in the order asked.
+ */
+async function copyTrain({ user, permissions, fromTrainNameId, toTrainNameId, coaches, submit = false }) {
+  if (Number(fromTrainNameId) === Number(toTrainNameId)) throw ApiError.badRequest("Choose another train to copy them to");
+  if (submit && !permissions.has(PERMISSIONS.PLAN_UPDATE)) throw ApiError.forbidden("Submitting plans needs the right to change them");
+  const [from, to] = await Promise.all([TrainName.findByPk(fromTrainNameId), TrainName.findByPk(toTrainNameId)]);
+  if (!from) throw ApiError.badRequest("The train to copy from does not exist");
+  if (!to) throw ApiError.badRequest("The train to copy to does not exist");
+
+  const approves = canApprove(permissions);
+  const status = !submit ? PLAN_STATUS.DRAFT : approves ? PLAN_STATUS.APPROVED : PLAN_STATUS.PENDING;
+  const ends = await endsOf(to.id);
+  const chosen = new Set(); // coach numbers already copied to in this call — MySQL compares them case-blind
+  const results = [];
+
+  for (const { planId, coachNo } of coaches) {
+    const result = { sourceId: Number(planId), coachNo: coachNoOrNull(coachNo), ok: false };
+    results.push(result);
+    try {
+      const source = await SeatPlan.findByPk(planId);
+      if (!source || source.trainNameId !== from.id || source.isTemplate || source.revisionOfId || source.status !== PLAN_STATUS.APPROVED) {
+        throw ApiError.badRequest(`Not an approved plan of ${from.name}`);
+      }
+      result.coachNo = result.coachNo || source.coachNo;
+      const key = result.coachNo.toUpperCase();
+      if (chosen.has(key)) throw ApiError.badRequest(`Coach ${result.coachNo} is chosen twice`);
+      chosen.add(key);
+
+      const copy = {
+        coachNo: result.coachNo,
+        trainNameId: to.id,
+        coachTypeId: source.coachTypeId,
+        coachClassId: source.coachClassId,
+        layout: normalizeLayout({ ...JSON.parse(JSON.stringify(source.layout)), ...ends }),
+      };
+      await assertCoachFree(copy);
+      if (submit) assertComplete(copy, "submitted");
+      const plan = await SeatPlan.create({
+        ...copy,
+        status,
+        createdById: user.id,
+        ...(status === PLAN_STATUS.APPROVED ? { approvedById: user.id, approvedAt: new Date() } : {}),
+      });
+      Object.assign(result, { ok: true, id: plan.id });
+    } catch (err) {
+      if (!(err instanceof ApiError)) throw err;
+      result.reason = err.message;
+    }
+  }
+
+  const copied = results.filter((r) => r.ok);
+  if (copied.length) {
+    await audit.record({
+      action: AUDIT_ACTIONS.PLAN_COPY_TRAIN,
+      entity: { type: "train", id: to.id, label: to.name },
+      after: {
+        from: from.name,
+        status,
+        copied: copied.map((r) => ({ coachNo: r.coachNo, planId: r.id, from: r.sourceId })),
+        skipped: results.filter((r) => !r.ok).map((r) => ({ coachNo: r.coachNo, reason: r.reason })),
+      },
+      message: `${copied.length} seat plan${copied.length === 1 ? "" : "s"} of ${from.name} copied to ${to.name} by ${user.fullName || user.email}`,
+    });
+  }
+  if (copied.length && status === PLAN_STATUS.PENDING) {
+    await inbox.toHolders(
+      PERMISSIONS.PLAN_APPROVE,
+      {
+        type: "plan.submitted",
+        category: inbox.CATEGORY.PLAN,
+        tone: "info",
+        title: `Seat plans waiting for approval — ${copied.length} coach${copied.length === 1 ? "" : "es"} of ${to.name}`,
+        body: `${user.fullName || user.email} copied them from ${from.name}: ${copied.map((r) => r.coachNo).join(", ")}.`,
+        link: "/dashboard/approvals",
+      },
+      { except: [user.id] }
+    );
+  }
+  return { train: { id: to.id, name: to.name }, status, results };
+}
+
 async function deletePlan({ id }) {
   const plan = await SeatPlan.findByPk(id);
   if (!plan) throw ApiError.notFound("Plan not found");
@@ -604,4 +715,5 @@ module.exports = {
   restoreFromTemplates,
   changeDetails,
   replaceWith,
+  copyTrain,
 };

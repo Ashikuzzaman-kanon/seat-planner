@@ -429,6 +429,18 @@ The seat plan editor (*Seat Plans → New*, or *Edit*):
 - **Save to more coaches…:** the same layout as a plan of its own for other
   coaches of the train, as drafts or submitted.
 
+**Copy a train's plans…** (*Seat Plans*, with `plan:create`) copies one
+train's approved plans to another train at once: every coach is listed and
+ticked, each under its own coach number, which can be changed. A coach that the
+other train already has a plan for is left unticked and flagged; typing a new
+number ticks it. The copies keep the layout, type and class, and their From/To
+labels become the new train's end stations. They are saved as drafts, or
+submitted too: an approver's copies are approved at once, and anyone else's wait
+for approval, with one notice to the approvers. A coach that can't be copied is
+skipped with the reason, and the rest are still copied (`POST
+/api/v1/plans/copy-train`, one `plan.copy_train` audit entry). The plans copied
+from are not changed.
+
 The layout logic is plain functions in `frontend/src/lib/layout.js`, tested
 with `npm test` in `frontend/`.
 

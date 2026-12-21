@@ -1,0 +1,86 @@
+/* Copy a train's seat plans to another train (CopyTrainDialog). */
+
+.ct-trains {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.75rem;
+}
+.ct-trains .p-dropdown {
+  width: 100%;
+}
+.ct-arrow {
+  padding-bottom: 0.75rem;
+  color: #9ca3af;
+}
+.ct-centre {
+  display: flex;
+  justify-content: center;
+  padding: 1rem 0;
+}
+
+.ct-table-wrap {
+  max-height: 22rem;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+.ct-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+.ct-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.5rem 0.6rem;
+  background: #f8fafc;
+  color: #6b7280;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ct-table td {
+  padding: 0.4rem 0.6rem;
+  border-top: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+.ct-table tr.is-off td {
+  color: #9ca3af;
+}
+.ct-tick {
+  width: 2.5rem;
+}
+.ct-coach {
+  font-weight: 600;
+  cursor: pointer;
+}
+.ct-muted {
+  color: #6b7280;
+}
+.ct-no.p-inputtext {
+  width: 7rem;
+}
+.ct-note {
+  font-size: 0.8rem;
+}
+/* Said whether the coach is ticked or not. */
+.ct-table td.ct-note.is-warn {
+  color: #b45309;
+}
+.ct-table td.ct-note.is-bad {
+  color: #b91c1c;
+}
+
+@media (max-width: 640px) {
+  .ct-trains {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ct-arrow {
+    display: none;
+  }
+}

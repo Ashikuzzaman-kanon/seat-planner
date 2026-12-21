@@ -16,6 +16,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { PERMISSIONS } from "@/constants/permissions";
 import { PLAN_STATUS, PLAN_STATUS_LABELS, PLAN_STATUS_SEVERITY } from "@/constants/planStatus";
 import { listPlans, deletePlan, submitPlan, idToEdit, REVISION_WORDS, moveToTemplates, restorePlan } from "@/lib/plans";
+import CopyTrainDialog from "@/components/plans/CopyTrainDialog";
 
 import { TIP } from "@/components/ui/tip";
 const STATUS_FILTER = [
@@ -68,11 +69,13 @@ export default function PlansPage() {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("plans");
   const [chosen, setChosen] = useState([]);
+  const [copying, setCopying] = useState(false);
   const templates = kind === "templates";
 
   const canCreate = hasPermission(PERMISSIONS.PLAN_CREATE);
   const canUpdate = hasPermission(PERMISSIONS.PLAN_UPDATE);
   const canDelete = hasPermission(PERMISSIONS.PLAN_DELETE);
+  const canApprove = hasPermission(PERMISSIONS.PLAN_APPROVE);
 
   const load = useCallback(async (statusValue, kindValue = "plans") => {
     setLoading(true);
@@ -273,13 +276,25 @@ export default function PlansPage() {
           <p className="page-subtitle">Browse, build, and manage coach seat layouts.</p>
         </div>
         {canCreate && (
-          <Button
-            label={templates ? "New template" : "New plan"}
-            icon="pi pi-plus"
-            onClick={() => router.push(templates ? "/dashboard/plans/new?template=1" : "/dashboard/plans/new")}
-          />
+          <div className="plans-head-actions">
+            {!templates && <Button label="Copy a train's plans…" icon="pi pi-copy" outlined onClick={() => setCopying(true)} />}
+            <Button
+              label={templates ? "New template" : "New plan"}
+              icon="pi pi-plus"
+              onClick={() => router.push(templates ? "/dashboard/plans/new?template=1" : "/dashboard/plans/new")}
+            />
+          </div>
         )}
       </div>
+      {canCreate && (
+        <CopyTrainDialog
+          visible={copying}
+          onHide={() => setCopying(false)}
+          onCopied={() => load(status, kind)}
+          canSubmit={canUpdate}
+          canApprove={canApprove}
+        />
+      )}
 
       <div className="card">
         <div className="plans-toolbar">
