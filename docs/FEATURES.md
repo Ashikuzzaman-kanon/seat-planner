@@ -168,7 +168,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **In Seat Planner.** Registration sends a 6-digit code; password reset signs out every other session. A name, National ID and date of birth are asked for once, before the first booking, and pre-fill every checkout after. After five wrong passwords in a row the account takes no password at all for fifteen minutes (both numbers are settings), so a password cannot be guessed at speed; resetting it ends the pause, and anyone already signed in stays signed in. Every sign-in, failure and reset is written to the audit log — never a password or a code.
 
-**Code.** [authService.register](../backend/src/services/authService.js#L81) · [authService.login](../backend/src/services/authService.js#L342) · [authService.noteWrongPassword](../backend/src/services/authService.js#L224) · [authService.resetPassword](../backend/src/services/authService.js#L422) · [authService.updateProfile](../backend/src/services/authService.js#L490) · [Register page](../frontend/src/app/register/page.js) · [Profile page](../frontend/src/app/dashboard/profile/page.js)
+**Code.** [authService.register](../backend/src/services/authService.js#L82) · [authService.login](../backend/src/services/authService.js#L345) · [authService.noteWrongPassword](../backend/src/services/authService.js#L225) · [authService.resetPassword](../backend/src/services/authService.js#L425) · [authService.updateProfile](../backend/src/services/authService.js#L493) · [Register page](../frontend/src/app/register/page.js) · [Profile page](../frontend/src/app/dashboard/profile/page.js)
 
 **Goal topics covered.** ✅ [Authentication and authorization](LEARNING-GOALS.md#35--authentication-and-authorization) · ✅ [Logging objects and structured records](LEARNING-GOALS.md#19--logging-objects-and-structured-records) · ✅ [Duplicate entries](LEARNING-GOALS.md#14--duplicate-entries)
 
@@ -326,9 +326,9 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **Topic.** Deciding who may do what, without hard-coding roles into the program.
 
-**In Seat Planner.** A catalogue of 57 permissions is synced to the database on every start. Roles are ordinary rows built from them, a user can hold several, and an escalation guard stops anyone granting a permission they do not hold. The super admin implicitly holds everything. Menus hide what a person cannot use; the API is the real guard. Someone whose roles change is told, by email and in the app, what changed, who changed it and what the account can do now.
+**In Seat Planner.** A catalogue of 58 permissions is synced to the database on every start. Roles are ordinary rows built from them, a user can hold several, and an escalation guard stops anyone granting a permission they do not hold. The super admin implicitly holds everything. Menus hide what a person cannot use; the API is the real guard. Someone whose roles change is told, by email and in the app, what changed, who changed it and what the account can do now.
 
-**Code.** [permission catalogue](../backend/src/constants/permissions.js#L113) · [roleService.assertCanGrantPermissions](../backend/src/services/roleService.js#L24) · [permissionService.getAccess](../backend/src/services/permissionService.js#L95) · [requirePermission](../backend/src/middleware/authorize.js#L17) · [notificationService.rolesChanged](../backend/src/services/notificationService.js#L551) · [Roles page](../frontend/src/app/dashboard/roles/page.js)
+**Code.** [permission catalogue](../backend/src/constants/permissions.js#L114) · [roleService.assertCanGrantPermissions](../backend/src/services/roleService.js#L24) · [permissionService.getAccess](../backend/src/services/permissionService.js#L95) · [requirePermission](../backend/src/middleware/authorize.js#L17) · [notificationService.rolesChanged](../backend/src/services/notificationService.js#L551) · [Roles page](../frontend/src/app/dashboard/roles/page.js)
 
 **Goal topics covered.** ✅ [Authentication and authorization](LEARNING-GOALS.md#35--authentication-and-authorization) · ✅ [Caching](LEARNING-GOALS.md#15--caching) · ✅ [Complex mappings and constraints](LEARNING-GOALS.md#11--complex-mappings-and-constraints) · ✅ [Migrations, and debugging a migration](LEARNING-GOALS.md#10--migrations-and-debugging-a-migration)
 
@@ -336,7 +336,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **Topic.** Every rule that might need tuning — timeouts, deductions, thresholds — changeable without a new release.
 
-**In Seat Planner.** 47 typed settings with limits and descriptions, held in memory and changed at runtime from a settings screen.
+**In Seat Planner.** 57 typed settings with limits and descriptions, held in memory and changed at runtime from a settings screen.
 
 **Code.** [settingDefinitions.js](../backend/src/constants/settingDefinitions.js) · [settingService.get](../backend/src/services/settingService.js#L43) · [settingService.set](../backend/src/services/settingService.js#L88) · [Settings page](../frontend/src/app/dashboard/settings/page.js)
 
@@ -414,7 +414,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **Topic.** A machine-readable description of every endpoint, its permissions and its responses.
 
-**In Seat Planner.** An OpenAPI 3 spec of 181 paths, served at `/api/v1/openapi.json`.
+**In Seat Planner.** An OpenAPI 3 spec of 191 paths, served at `/api/v1/openapi.json`.
 
 **Code.** [openapi.js](../backend/src/docs/openapi.js) · [served here](../backend/src/routes/index.js#L40)
 
@@ -446,7 +446,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **In Seat Planner.** One endpoint takes an email, a password, a device id and a platform, and answers with the account's name and a yes or no for every subscription: no dates, no tokens. It alone answers any origin; the rest of the API keeps its allow-list. The password is checked by the same function as sign-in and shares its pause, so there is no second, softer door to guess at. A subscription allows so many devices per platform: the first time a device checks in and a place is free it takes one, in the order devices arrived, with the account row locked so that two new devices cannot both take the last place. A device that is not let in — limit reached, blocked, unknown platform, missing id — is told only `valid: false`; the reason is kept for staff and never returned.
 
-**Code.** [subscriptionController.check](../backend/src/controllers/subscriptionController.js#L76) · [one route open to any origin](../backend/src/app.js#L36) · [authService.checkCredentials](../backend/src/services/authService.js#L286) · [deviceService.admit](../backend/src/services/deviceService.js#L245) · [subscriptionDevices.placeOf](../backend/src/utils/subscriptionDevices.js#L135) · [device-limit tests](../backend/tests/unit/subscriptionDevices.test.js) · [device suite](../backend/tests/integration/suites/subscription-devices.js) · [README: Subscriptions and the check API](../README.md)
+**Code.** [subscriptionController.check](../backend/src/controllers/subscriptionController.js#L90) · [one route open to any origin](../backend/src/app.js#L36) · [authService.checkCredentials](../backend/src/services/authService.js#L287) · [deviceService.admit](../backend/src/services/deviceService.js#L245) · [subscriptionDevices.placeOf](../backend/src/utils/subscriptionDevices.js#L135) · [device-limit tests](../backend/tests/unit/subscriptionDevices.test.js) · [device suite](../backend/tests/integration/suites/subscription-devices.js) · [README: Subscriptions and the check API](../README.md)
 
 **Goal topics covered.** ✅ [Authentication and authorization](LEARNING-GOALS.md#35--authentication-and-authorization) · ✅ [Security in deployment](LEARNING-GOALS.md#30--security-in-deployment) · ✅ [Concurrency and isolation](LEARNING-GOALS.md#34--concurrency-and-isolation) · ✅ [Transactions and row locking](LEARNING-GOALS.md#1--transactions-and-row-locking) · ✅ [Test-driven style on pure logic](LEARNING-GOALS.md#24--test-driven-style-on-pure-logic)
 
@@ -478,7 +478,7 @@ rather than changing it, and lists under *Worth knowing* which permissions it la
 
 **Topic.** Knowing that a change did not break something else, before it is merged.
 
-**In Seat Planner.** 337 unit tests cover the pure logic, and 57 integration suites exercise the API over HTTP. The suites build a database of their own — its name must end in `_test` — snapshot it, and restore it before every suite, so each starts from the same data whatever ran before. Coverage is measured across both runs, and the build fails below 90% of lines and functions or 70% of branches. GitHub Actions runs all of it against MySQL and MongoDB on every pull request and every push to `master`, with a production build of the web app. Browser checks drive the running site at laptop and phone widths.
+**In Seat Planner.** 357 unit tests cover the pure logic, and 60 integration suites exercise the API over HTTP. The suites build a database of their own — its name must end in `_test` — snapshot it, and restore it before every suite, so each starts from the same data whatever ran before. Coverage is measured across both runs, and the build fails below 90% of lines and functions or 70% of branches. GitHub Actions runs all of it against MySQL and MongoDB on every pull request and every push to `master`, with a production build of the web app. Browser checks drive the running site at laptop and phone widths.
 
 **Code.** [ci.yml](../.github/workflows/ci.yml) · [integration runner](../backend/tests/integration/run.js) · [snapshot and restore](../backend/tests/integration/run.js#L149) · [coverage floors](../backend/package.json#L24) · [unit tests](../backend/tests/unit) · [integration suites](../backend/tests/integration/suites) · [browser checks](../e2e/README.md)
 

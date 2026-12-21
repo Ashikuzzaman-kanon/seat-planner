@@ -207,7 +207,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **In Seat Planner.** Global `afterCreate` / `afterBulkCreate` hooks note every row created while demo data is being built, in the same transaction as the row, so the demo can later be removed exactly.
 
-**Code.** [demoCapture.install](../backend/src/utils/demoCapture.js#L50) · [registered here](../backend/src/models/index.js#L133)
+**Code.** [demoCapture.install](../backend/src/utils/demoCapture.js#L50) · [registered here](../backend/src/models/index.js#L147)
 
 ### 14. ✅ Duplicate entries
 
@@ -389,7 +389,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **In Seat Planner.** Seat holds claim segments atomically — the unique key on (seat, segment) makes the loser of a race fail cleanly — wallet rows are locked, background jobs use leases with heartbeats, and de-duplication keys stop two clicks queueing two mass refunds. A device takes a place on a subscription with the account's row locked, so of six new devices arriving together exactly one gets the last place; password checks for one email run one at a time, so a burst of guesses is counted in order.
 
-**Code.** [holdService.create](../backend/src/services/holdService.js#L62) · [seat-segment unique key](../backend/migrations/20260105000000-segment-inventory.js#L51) · [job de-duplication](../backend/src/services/jobService.js#L156) · [lease heartbeat](../backend/src/services/jobService.js#L245) · [a place taken under a lock](../backend/src/services/deviceService.js#L268) · [one password check at a time](../backend/src/services/authService.js#L196)
+**Code.** [holdService.create](../backend/src/services/holdService.js#L62) · [seat-segment unique key](../backend/migrations/20260105000000-segment-inventory.js#L51) · [job de-duplication](../backend/src/services/jobService.js#L156) · [lease heartbeat](../backend/src/services/jobService.js#L245) · [a place taken under a lock](../backend/src/services/deviceService.js#L268) · [one password check at a time](../backend/src/services/authService.js#L197)
 
 ### 35. ✅ Authentication and authorization
 
@@ -397,7 +397,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **In Seat Planner.** Hashed passwords, short-lived JWTs with rotating refresh tokens, and permissions as data with an escalation guard. Sign-in pauses for an account after a run of wrong passwords. A caller outside the app can check a subscription with an email and password — through the same check as sign-in, pause included — and is given no session.
 
-**Code.** [tokenService.rotateRefreshToken](../backend/src/services/tokenService.js#L74) · [escalation guard](../backend/src/services/roleService.js#L24) · [the pause after wrong passwords](../backend/src/services/authService.js#L224) · [one check for sign-in and outside callers](../backend/src/services/authService.js#L286)
+**Code.** [tokenService.rotateRefreshToken](../backend/src/services/tokenService.js#L74) · [escalation guard](../backend/src/services/roleService.js#L24) · [the pause after wrong passwords](../backend/src/services/authService.js#L225) · [one check for sign-in and outside callers](../backend/src/services/authService.js#L287)
 
 ## Application deployment — the rest of the goal sheet
 
@@ -579,7 +579,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **In Seat Planner.** Four real ones. A timestamp was written in the server's own timezone: invisible on servers set to UTC, six hours out on a developer's machine — fixed by using the database's UTC clock, and a check now fails on any machine where the two differ. Production's host blocks SMTP, so mail that worked locally never left; there it goes over HTTPS. A sleeping production API refuses requests that arrive through the web host's proxy: a browser check simulates that sleeping server locally, and a script records the real one. And a phone refuses its camera to a page that is not served over HTTPS, so a tool serves the local site over HTTPS on the network. Behind all four: the tests start the app through the same boot sequence as production, and Compose runs the production images locally.
 
-**Code.** [the database's UTC clock](../backend/src/services/deviceService.js#L207) · [the check for it](../backend/tests/integration/suites/subscription-devices.js#L144) · [mail over HTTPS](../backend/src/services/emailService.js#L161) · [a simulated sleeping server](../e2e/test-wake.js) · [the real one, recorded](../tools/prod-wake-check.js) · [HTTPS on the local network](../tools/lan-https.js) · [one boot sequence](../backend/src/boot.js#L10)
+**Code.** [the database's UTC clock](../backend/src/services/deviceService.js#L207) · [the check for it](../backend/tests/integration/suites/subscription-devices.js#L145) · [mail over HTTPS](../backend/src/services/emailService.js#L161) · [a simulated sleeping server](../e2e/test-wake.js) · [the real one, recorded](../tools/prod-wake-check.js) · [HTTPS on the local network](../tools/lan-https.js) · [one boot sequence](../backend/src/boot.js#L10)
 
 ## ORM — the rest of the goal sheet
 
@@ -587,7 +587,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **Topic.** Testing code that talks to the database through the ORM.
 
-**In Seat Planner.** Database code is tested against a real MySQL database, not a stand-in: the runner builds one with the same migrations as production, snapshots it, and restores it before every suite, so each of the 57 suites starts from the same rows. The rules themselves are pulled out of the services into pure functions, so most of the 337 unit tests need no database at all.
+**In Seat Planner.** Database code is tested against a real MySQL database, not a stand-in: the runner builds one with the same migrations as production, snapshots it, and restores it before every suite, so each of the 60 suites starts from the same rows. The rules themselves are pulled out of the services into pure functions, so most of the 357 unit tests need no database at all.
 
 **Code.** [snapshot](../backend/tests/integration/run.js#L149) · [restore](../backend/tests/integration/run.js#L165) · [a rule kept pure](../backend/src/utils/subscriptionDevices.js#L135) · [the service that applies it](../backend/src/services/deviceService.js#L245)
 
@@ -633,7 +633,7 @@ Topics for goals already complete stay in this guide; 38 of them are no longer o
 
 **In Seat Planner.** Partly. The asynchronous half of this sub-goal is topic [25](#25--testing-asynchronous-code). Things happening at once are tested too: two purchases of the same seat fired together must not both succeed, and of six new devices arriving together exactly one takes the last place.
 
-**Code.** [two purchases of one seat](../backend/tests/integration/suites/concurrency.js) · [six devices, one place](../backend/tests/integration/suites/subscription-devices.js#L282)
+**Code.** [two purchases of one seat](../backend/tests/integration/suites/concurrency.js) · [six devices, one place](../backend/tests/integration/suites/subscription-devices.js#L283)
 
 **Explain.** JavaScript here runs on one thread, so nothing tests threads as such — the simultaneous cases above race in the database, not in memory. Say what thread tests need that these do not: shared memory, locks, and a way to force a particular interleaving.
 
