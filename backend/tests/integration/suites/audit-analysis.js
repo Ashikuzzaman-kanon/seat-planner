@@ -63,6 +63,14 @@ function lastWeekday(weekday, back = 2) {
   const saturday = lastWeekday(6);
   const monday = lastWeekday(1);
   const at = (day, time) => new Date(`${day}T${time}:00+06:00`);
+  // One event ten minutes ago, for "the last hour". Where it lands on Dhaka's
+  // clock depends on when the suite runs, so the hour and weekday counts below
+  // add it when it falls in their bucket (late on a Monday, say).
+  const recent = new Date(Date.now() - 10 * 60_000);
+  const recentInDhaka = new Date(recent.getTime() + 6 * 3_600_000);
+  const recentHour = recentInDhaka.getUTCHours();
+  const recentDay = recentInDhaka.getUTCDay(); // 0 Sunday … 6 Saturday
+  const plus = (inBucket) => (inBucket ? 1 : 0);
   // The roles each held, as the log keeps them with every event.
   const ROLES = new Map([[su.user.id, ["super_admin"]], [user.user.id, ["user"]]]);
   const event = (action, who, when, { outcome = "success", ip, ua } = {}) => ({
@@ -79,7 +87,7 @@ function lastWeekday(weekday, back = 2) {
     event("zztest.alpha", user, at(monday, "22:45"), { ip: "203.0.113.2", ua: IPHONE, outcome: "failure" }),
     event("zztest.beta", null, at(monday, "23:40"), { ip: "203.0.113.3", ua: CURL }),
     event("zztest.beta", su, at(addDays(todayInDhaka(), -40), "12:00"), { ip: "203.0.113.1", ua: CHROME }),
-    event("zztest.gamma", null, new Date(Date.now() - 10 * 60_000), { ip: "203.0.113.4", ua: CURL }),
+    event("zztest.gamma", null, recent, { ip: "203.0.113.4", ua: CURL }),
   ];
   await AuditEvent.collection.insertMany(events);
 
@@ -108,17 +116,22 @@ function lastWeekday(weekday, back = 2) {
 
     console.log("\n== when ==");
     const byHour = await ask("by=hour");
-    check("by hour of the day, on Dhaka's clock", group(byHour, "09:00–10:00")?.events === 3 && group(byHour, "22:00–23:00")?.events === 2 &&
-      group(byHour, "23:00–00:00")?.events === 1, groups(byHour));
+    check("by hour of the day, on Dhaka's clock", group(byHour, "09:00–10:00")?.events === 3 + plus(recentHour === 9) &&
+      group(byHour, "22:00–23:00")?.events === 2 + plus(recentHour === 22) &&
+      group(byHour, "23:00–00:00")?.events === 1 + plus(recentHour === 23), groups(byHour));
     const byDay = await ask("by=weekday");
-    check("by day of the week", group(byDay, "Saturday")?.events === 3 && group(byDay, "Monday")?.events === 3, groups(byDay));
-    const late = await ask("hours=22-1");
-    check("only late at night, past midnight", late.body.totals.events === 3, JSON.stringify(late.body.totals));
-    check("only on Saturdays", (await ask("days=7")).body.totals.events === 3);
+    check("by day of the week", group(byDay, "Saturday")?.events === 3 + plus(recentDay === 6) &&
+      group(byDay, "Monday")?.events === 3 + plus(recentDay === 1), groups(byDay));
+    const late = await ask("hours=22-1"); // 22:00, 23:00 and 00:00
+    check("only late at night, past midnight", late.body.totals.events === 3 + plus([22, 23, 0].includes(recentHour)),
+      JSON.stringify(late.body.totals));
+    check("only on Saturdays", (await ask("days=7")).body.totals.events === 3 + plus(recentDay === 6));
     const sat = byOp.body.heatmap.find((r) => r.name === "Saturday");
     const mon = byOp.body.heatmap.find((r) => r.name === "Monday");
-    check("the weekday × hour grid, Saturday first", byOp.body.heatmap[0].name === "Saturday" && sat.hours[9] === 3 &&
-      mon.hours[22] === 2 && mon.hours[23] === 1, JSON.stringify(byOp.body.heatmap.map((r) => r.name)));
+    check("the weekday × hour grid, Saturday first", byOp.body.heatmap[0].name === "Saturday" &&
+      sat.hours[9] === 3 + plus(recentDay === 6 && recentHour === 9) &&
+      mon.hours[22] === 2 + plus(recentDay === 1 && recentHour === 22) &&
+      mon.hours[23] === 1 + plus(recentDay === 1 && recentHour === 23), JSON.stringify(byOp.body.heatmap.map((r) => r.name)));
     check("over the days, a bar a day", byOp.body.series.size === "day" && byOp.body.series.points.length === 30 &&
       byOp.body.series.points.find((p) => p.at === saturday)?.events === 3);
     const lastHour = await ask("last=60");

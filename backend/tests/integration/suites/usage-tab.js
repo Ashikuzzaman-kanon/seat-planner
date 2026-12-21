@@ -99,8 +99,11 @@ const event = (type, data, ago = 120_000) => ({
     o.runs.ended === 2 && o.runs.reachedOtp === 1 && o.runs.outcomes.length === 2 && o.runs.outcomes.every((r) => r.runs === 1), JSON.stringify(o.runs));
   check("tickets bought and what they cost", o.runs.purchases === 1 && o.runs.fares === 810);
   check("the middle booking time and how soon after opening", o.runs.medianBookMs === 1830 && o.runs.medianAfterOpenMs === 81, JSON.stringify(o.runs));
-  const point = o.days.points.find((p) => p.at === today);
-  check("each day's runs, for the chart", point?.runs === 2 && point.otp === 1 && point.devices === 1, JSON.stringify(point));
+  // The runs happened five to eight minutes ago, so just after midnight in
+  // Dhaka they sit on yesterday's bar, or across two bars; add the days up.
+  const busy = o.days.points.filter((p) => p.runs > 0);
+  check("each day's runs, for the chart", busy.reduce((s, p) => s + p.runs, 0) === 2 &&
+    o.days.points.reduce((s, p) => s + p.otp, 0) === 1 && busy.every((p) => p.devices === 1), JSON.stringify(busy));
   check("app versions in use", o.versions.length === 1 && o.versions[0].version === "1.8.5" && o.versions[0].devices === 1);
   check("errors by source and code", o.errors[0]?.detail === "railway-api:throttle" && o.errors[0].events === 1);
   check("seat plans opened, and from where", o.planOpens[0]?.detail === "own:ok");
