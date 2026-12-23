@@ -79,6 +79,8 @@ const after = clock(c.routes[1].departure_time);
 c.routes.splice(2, 0, { city: "Test_Halt", arrival_time: text(after + 1), departure_time: text(after + 2), halt: "01", duration: "00:01" });
 // 701: renamed.
 published.get(701).name = "SUBARNA EXPRESS (701)";
+// 807: on the list of numbers (data/railway/source), but in no timetable yet — a train the railway started.
+published.set(807, { ...JSON.parse(JSON.stringify(original(61))), number: 807, name: "PABNA GODHULI EXPRESS (807)" });
 
 let mode = "changed"; // "changed" | "down"
 const server = http.createServer((req, res) => {
@@ -140,6 +142,7 @@ const server = http.createServer((req, res) => {
     d.days?.some((x) => x.number === 705 && x.from.length === 7 && x.to.length === 6 && x.stranded.includes(tomorrow) && x.willApply), JSON.stringify(d.days));
   check("a renamed train", d.renamed?.some((x) => x.number === 701 && x.to === "SUBARNA EXPRESS (701)"));
   check("a train the server does not have", d.newTrains?.some((x) => x.number === 62 && x.stops === original(62).routes.length), JSON.stringify(d.newTrains));
+  check("and one the railway started, once its number is listed", d.newTrains?.some((x) => x.number === 807), JSON.stringify(d.newTrains));
   check("one no longer published", d.unpublished?.some((x) => x.number === 702), JSON.stringify(d.unpublished));
   check("and one the railway did not answer for, which is not called unpublished", d.failed?.includes(703) && !d.unpublished.some((x) => x.number === 703));
   check("the rest match", d.counts?.unchanged > 100 && d.upToDate === false, JSON.stringify(d.counts));
@@ -168,6 +171,8 @@ const server = http.createServer((req, res) => {
   check("the renamed train is renamed", (await TrainName.findOne({ where: { code: "701" } })).name === "SUBARNA EXPRESS (701)");
   const t62 = await trainOf(62);
   check("the lost train is back, with its route", t62 && (await RouteStop.count({ where: { trainId: t62.id } })) > 1);
+  const t807 = await trainOf(807);
+  check("the newly started train is added, with its route", t807 && (await RouteStop.count({ where: { trainId: t807.id } })) > 1);
   check("the unpublished one is still here", Boolean(await trainOf(702)));
 
   const status = (await call("GET", "/railway-data", { token: st })).body;
@@ -175,7 +180,7 @@ const server = http.createServer((req, res) => {
     status.sync.pending === null && status.sync.lastApplied?.id === pending.id && status.snapshot.fetchedAt === status.sync.lastApplied.fetchedAt,
     JSON.stringify({ pending: status.sync.pending, last: status.sync.lastApplied?.id, snap: status.snapshot.fetchedAt }));
   check("a train the railway did not answer for, or no longer publishes, keeps its timetable",
-    status.snapshot.trains === COMMITTED.trains.length, `${status.snapshot.trains}`);
+    status.snapshot.trains === COMMITTED.trains.length + 1, `${status.snapshot.trains}`); // + 807
   check("an applied check cannot be applied again", (await call("POST", `/railway-data/sync/${pending.id}/apply`, { token: st })).status === 409);
 
   console.log("\n== loading again keeps it ==");
