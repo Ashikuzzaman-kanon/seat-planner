@@ -247,7 +247,10 @@ a day the train no longer runs. Nothing is deleted, and coaches, seat plans
 and fares are untouched. The applied timetable is the one **Load** works from
 afterwards. The railway's API is not an official public one: if it stops
 answering, the check says so and nothing changes. (`RAILWAY_SOURCE_URL` points
-it elsewhere; the tests use a stand-in.)
+it elsewhere; the tests use a stand-in.) The railway answers for one train
+number at a time and publishes no list of its trains, so the check asks for the
+numbers listed in `backend/src/data/railway/source.js`: a train the railway
+starts under a new number is found once its number is added there.
 
 Loading adds what is missing and never changes what is there. Trains whose seat
 plans are known (50 of them) get coaches, running days and per-kilometre fares,

@@ -19,12 +19,18 @@ function range(from, to) {
   return Array.from({ length: to - from + 1 }, (_, i) => from + i);
 }
 
-/** The intercity, mail and commuter services the system carries. Adding one is a change here. */
+/**
+ * The intercity, mail and commuter services the system carries. The railway
+ * answers for one train number at a time and publishes no list of its trains,
+ * so a train it starts under a new number is found only once it is added here.
+ */
 const TRAIN_NUMBERS = Object.freeze([
-  ...range(701, 806),
-  809, 810, 813, 814, 815, 816, 821, 822, 823, 824, 825, 826, 827, 828,
+  ...range(701, 810),
+  813, 814, 815, 816, 821, 822, 823, 824, 825, 826, 827, 828,
   41, 42, 57, 58, 61, 62, 65, 66, 77, 78, 110, 135, 136,
+  ...range(101, 106), 125, 126, 127, 128, ...range(137, 141),
   ...range(1001, 1016),
+  20003, 20004, // Jahanabad Bikolpo Express
 ]);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
